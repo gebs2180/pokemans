@@ -2,7 +2,7 @@
 # Ports bind to loopback only, so the default credentials aren't reachable from the network.
 services:
   postgres:
-    image: postgres:18
+    image: postgres:19
     environment:
       POSTGRES_DB: pokemans
       POSTGRES_USER: pokemans
