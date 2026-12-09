@@ -143,6 +143,82 @@ describe('Home', () => {
     stub({ '/api/me': me('COLLECTOR', { roles: [], memberships: [] }) })
     page('/')
     expect(await screen.findByText("You're not set up yet.")).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Start selling' })).not.toBeInTheDocument()
+  })
+
+  const selling = (over: Record<string, unknown> = {}) => ({
+    open: true,
+    emailVerified: true,
+    status: 'NOT_STARTED',
+    orgId: null,
+    orgName: null,
+    appliedAt: null,
+    decidedAt: null,
+    note: null,
+    terms: { version: 'seller-v', text: 'You sell what you post.', sha256: 's' },
+    training: { version: 'training-v', text: 'Your photos may train our grading.', sha256: 't' },
+    ...over,
+  })
+
+  it('lets a stranger start selling when self-serve sign-up is on, with training off unless ticked', async () => {
+    const bodies: unknown[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === 'POST' && url.endsWith('/api/me/selling')) {
+          bodies.push(JSON.parse(init.body as string))
+          return respond(201, selling({ status: 'ADMITTED', orgId: 'org1' }))
+        }
+        if (url.endsWith('/api/me/selling')) return respond(200, selling())
+        if (url.endsWith('/api/me')) return respond(200, me('COLLECTOR', { roles: [], memberships: [], selfServe: true }))
+        return respond(404)
+      }),
+    )
+    const user = userEvent.setup()
+    page('/')
+    expect(await screen.findByRole('heading', { name: 'Start selling' })).toBeInTheDocument()
+    expect(screen.queryByText("You're not set up yet.")).not.toBeInTheDocument()
+    expect(screen.getByText('You sell what you post.')).toBeInTheDocument()
+    expect(screen.getByText('Your photos may train our grading.')).toBeInTheDocument()
+    const training = screen.getByRole('checkbox', { name: /train Rawmark's grading/ })
+    expect(training).not.toBeChecked()
+    const submit = screen.getByRole('button', { name: 'Start selling' })
+    expect(submit).toBeDisabled()
+
+    await user.type(screen.getByLabelText('Seller name'), 'Sam')
+    await user.click(screen.getByRole('checkbox', { name: 'I accept the seller terms' }))
+    await user.click(submit)
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({ orgName: 'Sam', termsVersion: 'seller-v', trainingOptIn: false, trainingVersion: null })
+  })
+
+  it('asks a login without a verified email to verify it first', async () => {
+    stub({ '/api/me': me('COLLECTOR', { roles: [], memberships: [], selfServe: true }), '/api/me/selling': selling({ emailVerified: false }) })
+    page('/')
+    expect(await screen.findByText('Verify your email to start selling.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Start selling' })).not.toBeInTheDocument()
+  })
+
+  it('tells a seller on the waitlist so, with no card to add', async () => {
+    const waiting = { orgId: 'org1', orgName: 'Sam Test', orgType: 'COLLECTOR' as const, role: 'COLLECTOR', waitlist: 'WAITING' as const }
+    stub({ ...seller(), '/api/me': me('COLLECTOR', { memberships: [waiting], selfServe: true }) })
+    page('/')
+    expect(await screen.findByText("You're on the waitlist.")).toBeInTheDocument()
+    expect(screen.getByText(/We'll email you when you're in/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add card' })).not.toBeInTheDocument()
+  })
+
+  it('tells a declined seller why', async () => {
+    const declined = { orgId: 'org1', orgName: 'Sam Test', orgType: 'COLLECTOR' as const, role: 'COLLECTOR', waitlist: 'DECLINED' as const }
+    stub({
+      ...seller(),
+      '/api/me': me('COLLECTOR', { memberships: [declined], selfServe: true }),
+      '/api/me/selling': selling({ status: 'DECLINED', orgId: 'org1', note: 'US sellers only for now.' }),
+    })
+    page('/')
+    expect(await screen.findByText("We couldn't take you on as a seller.")).toBeInTheDocument()
+    expect(await screen.findByText(/Why: US sellers only for now\./)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add card' })).not.toBeInTheDocument()
   })
 
   it('offers Start buying only while buying has not been started', async () => {

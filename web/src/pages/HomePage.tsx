@@ -6,10 +6,11 @@ import { soleOrg } from '../useOrg'
 import { HomeBuying } from './BuyingLinks'
 import { NeedsYou } from './NeedsYou'
 import { OrgHome } from './OrgPage'
+import { StartSelling } from './StartSelling'
 
 export function HomePage() {
   const api = useApi()
-  const { data: me, error } = useLoad(() => api<Me>('GET', '/api/me'), [api])
+  const { data: me, error, reload } = useLoad(() => api<Me>('GET', '/api/me'), [api])
 
   if (error) return <PageError message={error} />
   if (!me) return <Loading />
@@ -33,14 +34,18 @@ export function HomePage() {
       <h1>Your cards</h1>
       {needs}
       <HomeBuying me={me} soleSeller={false} />
-      {me.memberships.length === 0 && !admin && (
-        <EmptyState title="You're not set up yet.">Ask for an invite link and open it while signed in.</EmptyState>
-      )}
+      {me.memberships.length === 0 && !admin &&
+        (me.selfServe ? (
+          <StartSelling onDone={reload} />
+        ) : (
+          <EmptyState title="You're not set up yet.">Ask for an invite link and open it while signed in.</EmptyState>
+        ))}
       <ul className="tile-list">
         {me.memberships.map((m) => (
           <li key={m.orgId} className="tile">
             <Link to={`/orgs/${m.orgId}`}>{m.orgName}</Link>{' '}
             <span className="muted">{ORG_TYPE_LABEL[m.orgType]}</span>
+            {m.waitlist && <span className="muted"> · {m.waitlist === 'WAITING' ? 'on the waitlist' : 'declined'}</span>}
           </li>
         ))}
       </ul>

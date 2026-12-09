@@ -58,6 +58,16 @@ public class Consents {
 
     private static final Terms BUYER_TERMS = new Terms(BUYER_TERMS_VERSION, BUYER_TERMS_TEXT, sha256(BUYER_TERMS_TEXT));
 
+    /**
+     * The optional opt-in to let a self-serve seller's photos and grades train our models (Zach, 2026-12-09; the
+     * wording is a default to confirm). Recorded as its own consent row, only when ticked, never required.
+     */
+    public static final String TRAINING_VERSION = "training-2026-12-09";
+
+    static final String TRAINING_TEXT = text(TRAINING_VERSION);
+
+    private static final Terms TRAINING = new Terms(TRAINING_VERSION, TRAINING_TEXT, sha256(TRAINING_TEXT));
+
     /** The kinds of org whose members accept terms. */
     static final OrgType[] TERMS_ORGS = {OrgType.COLLECTOR, OrgType.CONTRIBUTOR, OrgType.BUYER};
 
@@ -81,6 +91,27 @@ public class Consents {
             case COLLECTOR -> Optional.of(SELLER_TERMS);
             case PARTNER -> Optional.empty();
         };
+    }
+
+    /** The training opt-in a new seller may tick. */
+    public static Terms training() {
+        return TRAINING;
+    }
+
+    /** Records the current user's opt-in to training for an org they belong to; a stale version is refused. */
+    @Transactional
+    void optInToTraining(UUID orgId, String version) {
+        access.require(orgId, OrgType.COLLECTOR);
+        if (!TRAINING.version().equals(version)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The training wording has changed; reload and read it again");
+        }
+        records.save(new ConsentRecord(orgId, currentUser.id(), TRAINING.version(), TRAINING.sha256()));
+    }
+
+    /** Whether the user opted in to training for the org. */
+    @Transactional(readOnly = true)
+    boolean optedInToTraining(UUID orgId, UUID userId) {
+        return records.findFirstByOrgIdAndUserIdAndTermsVersionOrderByAcceptedAtDesc(orgId, userId, TRAINING.version()).isPresent();
     }
 
     /** When the current user accepted the current terms for this org, if they did. */

@@ -23,6 +23,7 @@ const AdminOffersPage = lazy(() => import('./pages/AdminOffersPage').then((m) =>
 const OfferTrackRecordPage = lazy(() => import('./pages/OfferTrackRecordPage').then((m) => ({ default: m.OfferTrackRecordPage })))
 const AdminLabelsPage = lazy(() => import('./pages/AdminLabelsPage').then((m) => ({ default: m.AdminLabelsPage })))
 const AdminBuyersPage = lazy(() => import('./pages/AdminBuyersPage').then((m) => ({ default: m.AdminBuyersPage })))
+const AdminSellersPage = lazy(() => import('./pages/AdminSellersPage').then((m) => ({ default: m.AdminSellersPage })))
 const ShippingChargesPage = lazy(() => import('./pages/ShippingChargesPage').then((m) => ({ default: m.ShippingChargesPage })))
 const PokeTraceQueuePage = lazy(() => import('./pages/PokeTraceQueuePage').then((m) => ({ default: m.PokeTraceQueuePage })))
 const ReviewQueuePage = lazy(() => import('./pages/ReviewQueuePage').then((m) => ({ default: m.ReviewQueuePage })))
@@ -98,6 +99,7 @@ function App() {
               <Route path="/admin/shipping" element={<ShippingChargesPage />} />
               <Route path="/admin/poketrace" element={<PokeTraceQueuePage />} />
               <Route path="/admin/buyers" element={<AdminBuyersPage />} />
+              <Route path="/admin/sellers" element={<AdminSellersPage />} />
               <Route path="/admin/labels" element={<AdminLabelsPage />} />
               <Route path="/admin/centering" element={<CenteringLabelsPage />} />
               <Route path="/admin/centering/:orgId/:cardId" element={<CenteringLabelCardPage />} />

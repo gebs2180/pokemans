@@ -29,7 +29,7 @@ import org.springframework.util.StringUtils;
  * an audience check any token from the same tenant would pass, ID tokens and other APIs' tokens included.
  */
 @Configuration
-@EnableConfigurationProperties({SecurityProperties.class, InviteProperties.class})
+@EnableConfigurationProperties({SecurityProperties.class, InviteProperties.class, SignupProperties.class})
 public class SecurityConfig {
 
     private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);

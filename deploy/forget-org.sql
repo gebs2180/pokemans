@@ -108,6 +108,12 @@ with d as (delete from buyer_decision where application_id in
 insert into forget_log (step, rows) select 'buyer_decision', count(*) from d;
 with d as (delete from buyer_application where org_id = (select id from forget_target) returning 1)
 insert into forget_log (step, rows) select 'buyer_application', count(*) from d;
+-- A self-serve seller's sign-up and its answer (V46): access records too.
+with d as (delete from seller_decision where application_id in
+               (select id from seller_application where org_id = (select id from forget_target)) returning 1)
+insert into forget_log (step, rows) select 'seller_decision', count(*) from d;
+with d as (delete from seller_application where org_id = (select id from forget_target) returning 1)
+insert into forget_log (step, rows) select 'seller_application', count(*) from d;
 
 -- Consent stays only while the org stays: it shows the kept deals were made under the terms.
 with d as (delete from consent_record c where c.org_id = (select id from forget_target)

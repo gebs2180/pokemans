@@ -133,7 +133,7 @@ The current tenant works for a beta. In the dashboard:
 
 1. **Applications → (the SPA) → Settings**: add `https://<site address>` to **Allowed Callback URLs**, **Allowed Logout URLs** and **Allowed Web Origins**, comma-separated after the existing `http://localhost:5173`. Save.
 2. Refresh-token rotation, offline access, the post-login Action and the `ADMIN` role are already set up (`docs/auth.md`). Nothing else changes: the API identifier (audience) is a name, not a URL that has to resolve.
-3. Testers sign in with Google or email/password as they do now. Each one then joins through an invite link created under **Admin**.
+3. Testers sign in with Google or email/password as they do now. Each one then joins through an invite link created under **Admin**. Self-serve seller sign-up (`SIGNUP_SELF_SERVE` in `.env`) stays `false` until Zach decides on the employment-IP question; with it on, sellers can also sign up themselves through a waitlist ([auth.md](auth.md#who-gets-in)). It needs the post-login Action's verified-email claim.
 
 ### 5. Configure and start
 

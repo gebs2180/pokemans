@@ -29,6 +29,13 @@ class TermsTextsTest {
     }
 
     @Test
+    void theTrainingOptInIsTheTextSellersTicked() {
+        assertThat(Consents.training().version()).isEqualTo("training-2026-12-09");
+        assertThat(Consents.training().sha256()).as("a changed text needs a new version")
+                .isEqualTo("d74de84e967e4fadaf812302cfef5d0bd9f0e555e401f0a5355e592a777b7b80");
+    }
+
+    @Test
     void theTextsReadAsWritten() {
         assertThat(Consents.SELLER_TERMS_TEXT).startsWith("By posting a card for sale here you agree that:\n\n1. Each card")
                 .endsWith("\n\nAsk Zach if anything here is unclear.");

@@ -1,7 +1,8 @@
-import { useApi, type Me, type Org, type OrgType } from './api'
+import { useApi, type Me, type Membership, type Org, type OrgType } from './api'
 import { useLoad } from './useLoad'
 
-export type OrgInfo = { id: string; name: string; type: OrgType }
+/** waitlist: WAITING or DECLINED for the caller's own self-serve seller org not (yet) let in. */
+export type OrgInfo = { id: string; name: string; type: OrgType; waitlist?: Membership['waitlist'] }
 
 /** The org's name and type: from the caller's memberships, or the admin org list for admins. */
 export function useOrg(orgId: string) {
@@ -10,7 +11,7 @@ export function useOrg(orgId: string) {
     const me = await api<Me>('GET', '/api/me')
     const membership = me.memberships.find((m) => m.orgId === orgId)
     if (membership) {
-      return { id: orgId, name: membership.orgName, type: membership.orgType }
+      return { id: orgId, name: membership.orgName, type: membership.orgType, waitlist: membership.waitlist }
     }
     if (me.roles.includes('ADMIN')) {
       const org = (await api<Org[]>('GET', '/api/admin/orgs')).find((o) => o.id === orgId)
