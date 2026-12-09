@@ -11,7 +11,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["requests"];
+        get: operations["requests_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -45,7 +45,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["decline"];
+        post: operations["decline_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -717,7 +717,7 @@ export interface paths {
         };
         get: operations["list_1"];
         put?: never;
-        post: operations["start"];
+        post: operations["start_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -980,6 +980,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/sellers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["requests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/sellers/admit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["admitAll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/sellers/{requestId}/admit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["admit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/sellers/{requestId}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/shipping/charges": {
         parameters: {
             query?: never;
@@ -1179,7 +1243,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["state"];
+        get: operations["state_1"];
         put?: never;
         post: operations["startBuying"];
         delete?: never;
@@ -1198,6 +1262,22 @@ export interface paths {
         get: operations["get"];
         put: operations["put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/selling": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["state"];
+        put?: never;
+        post: operations["start"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3258,6 +3338,7 @@ export interface components {
             memberships: components["schemas"]["MeControllerMembershipView"][];
             mfa: boolean;
             roles: string[];
+            selfServe: boolean;
             subject: string;
         };
         MeControllerMembershipView: {
@@ -3268,6 +3349,8 @@ export interface components {
             orgType: "PARTNER" | "COLLECTOR" | "CONTRIBUTOR" | "BUYER";
             /** @enum {string} */
             role: "ADMIN" | "PARTNER" | "COLLECTOR" | "CONTRIBUTOR" | "BUYER";
+            /** @enum {string} */
+            waitlist: "NOT_STARTED" | "INVITED" | "WAITING" | "ADMITTED" | "DECLINED";
         };
         OfferAdminControllerReasonBody: {
             reason: string;
@@ -3828,6 +3911,55 @@ export interface components {
             /** @enum {string} */
             type: "LENDER" | "INSURER";
         };
+        SellerSignupControllerAdmitBody: {
+            ids: string[];
+        };
+        SellerSignupControllerDeclineBody: {
+            note: string;
+        };
+        SellerSignupControllerStartBody: {
+            orgName: string;
+            termsVersion: string;
+            trainingOptIn: boolean;
+            trainingVersion: string;
+        };
+        SellerSignupRequest: {
+            admitted: boolean;
+            /** Format: date-time */
+            appliedAt: string;
+            /** Format: int32 */
+            attempt: number;
+            automatic: boolean;
+            /** Format: date-time */
+            decidedAt: string;
+            decidedBy: string;
+            email: string;
+            /** Format: uuid */
+            id: string;
+            note: string;
+            /** Format: uuid */
+            orgId: string;
+            orgName: string;
+            trainingOptIn: boolean;
+            /** Format: uuid */
+            userId: string;
+        };
+        SellerSignupState: {
+            /** Format: date-time */
+            appliedAt: string;
+            /** Format: date-time */
+            decidedAt: string;
+            emailVerified: boolean;
+            note: string;
+            open: boolean;
+            /** Format: uuid */
+            orgId: string;
+            orgName: string;
+            /** @enum {string} */
+            status: "NOT_STARTED" | "INVITED" | "WAITING" | "ADMITTED" | "DECLINED";
+            terms: components["schemas"]["ConsentsTerms"];
+            training: components["schemas"]["ConsentsTerms"];
+        };
         ShippingBillingBuyerCharges: {
             buyerName: string;
             /** Format: uuid */
@@ -4045,7 +4177,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    requests: {
+    requests_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -4087,7 +4219,7 @@ export interface operations {
             };
         };
     };
-    decline: {
+    decline_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -5227,7 +5359,7 @@ export interface operations {
             };
         };
     };
-    start: {
+    start_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -5626,6 +5758,98 @@ export interface operations {
             };
         };
     };
+    requests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerSignupRequest"][];
+                };
+            };
+        };
+    };
+    admitAll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerSignupControllerAdmitBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerSignupRequest"][];
+                };
+            };
+        };
+    };
+    admit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerSignupRequest"];
+                };
+            };
+        };
+    };
+    decline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerSignupControllerDeclineBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerSignupRequest"];
+                };
+            };
+        };
+    };
     charges: {
         parameters: {
             query?: {
@@ -5917,7 +6141,7 @@ export interface operations {
             };
         };
     };
-    state: {
+    state_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -6001,6 +6225,50 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["EmailPreferencesControllerEmailPreferencesView"];
+                };
+            };
+        };
+    };
+    state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerSignupState"];
+                };
+            };
+        };
+    };
+    start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerSignupControllerStartBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerSignupState"];
                 };
             };
         };

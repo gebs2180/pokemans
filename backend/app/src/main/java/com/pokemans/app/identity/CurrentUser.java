@@ -39,6 +39,20 @@ public class CurrentUser {
         return get().getId();
     }
 
+    /**
+     * The login's email if the identity provider vouches for it. Our Auth0 Action puts {@code email} in the access token
+     * only once the address is verified; a token that also says {@code email_verified: false} is not trusted either.
+     */
+    public java.util.Optional<String> verifiedEmail() {
+        var jwt = token().getToken();
+        String email = jwt.getClaimAsString("email");
+        Object verified = jwt.getClaims().get("email_verified");
+        if (email == null || email.isBlank() || Boolean.FALSE.equals(verified) || "false".equals(verified)) {
+            return java.util.Optional.empty();
+        }
+        return java.util.Optional.of(email);
+    }
+
     /** ADMIN comes only from the token, and only after an MFA login (see RoleClaimConverter). */
     public boolean isAdmin() {
         return token().getAuthorities().stream().anyMatch(a -> a.getAuthority().equals(Role.ADMIN.authority()));

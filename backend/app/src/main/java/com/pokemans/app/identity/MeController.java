@@ -17,24 +17,29 @@ class MeController {
      * @param roles        ADMIN (from the token, MFA-gated) plus the roles from org memberships
      * @param claimedRoles roles as they arrived in the token's roles claim (empty if the claim is missing)
      * @param mfa          whether the token shows an MFA login
+     * @param selfServe    whether a login with no org may open a seller account itself (pokemans.signup.self-serve)
      */
     record Me(String subject, String issuer, List<String> roles, List<String> claimedRoles, boolean mfa,
-              List<MembershipView> memberships) {
+              List<MembershipView> memberships, boolean selfServe) {
     }
 
-    record MembershipView(UUID orgId, String orgName, OrgType orgType, Role role) {
+    /** @param waitlist WAITING or DECLINED for a self-serve org not (yet) let in; null otherwise */
+    record MembershipView(UUID orgId, String orgName, OrgType orgType, Role role, SellerSignup.Status waitlist) {
     }
 
     private final SecurityProperties properties;
     private final CurrentUser currentUser;
     private final MembershipRepository memberships;
     private final OrgRepository orgs;
+    private final SellerSignup signup;
 
-    MeController(SecurityProperties properties, CurrentUser currentUser, MembershipRepository memberships, OrgRepository orgs) {
+    MeController(SecurityProperties properties, CurrentUser currentUser, MembershipRepository memberships, OrgRepository orgs,
+                 SellerSignup signup) {
         this.properties = properties;
         this.currentUser = currentUser;
         this.memberships = memberships;
         this.orgs = orgs;
+        this.signup = signup;
     }
 
     @GetMapping("/api/me")
@@ -46,7 +51,9 @@ class MeController {
         List<MembershipView> views = memberships.findByUserId(user.getId()).stream()
                 .map(m -> {
                     Org org = orgs.findById(m.getOrgId()).orElseThrow();
-                    return new MembershipView(org.getId(), org.getName(), org.getType(), m.getRole());
+                    SellerSignup.Status waitlist = signup.standing(org.getId())
+                            .filter(st -> st != SellerSignup.Status.ADMITTED).orElse(null);
+                    return new MembershipView(org.getId(), org.getName(), org.getType(), m.getRole(), waitlist);
                 })
                 .toList();
 
@@ -59,6 +66,6 @@ class MeController {
         List<String> claimed = jwt.hasClaim(properties.rolesClaim()) ? jwt.getClaimAsStringList(properties.rolesClaim()) : null;
         Object issuer = jwt.getClaims().get("iss");
         return new Me(auth.getName(), issuer == null ? null : issuer.toString(), roles,
-                claimed == null ? List.of() : claimed, properties.mfa(jwt), views);
+                claimed == null ? List.of() : claimed, properties.mfa(jwt), views, signup.open());
     }
 }

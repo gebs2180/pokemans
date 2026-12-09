@@ -8,7 +8,8 @@ export type Side = 'FRONT' | 'BACK' | 'DETAIL'
 export const SIDE_LABEL: Record<Side, string> = { FRONT: 'Front', BACK: 'Back', DETAIL: 'Close-up' }
 export type PhotoStatus = 'AWAITING_UPLOAD' | 'PASSED' | 'RETAKE'
 
-export type Membership = { orgId: string; orgName: string; orgType: OrgType; role: string }
+/** waitlist: WAITING or DECLINED for a self-serve seller org not (yet) let in; null or absent otherwise. */
+export type Membership = { orgId: string; orgName: string; orgType: OrgType; role: string; waitlist?: SellingStatus | null }
 
 export type Me = {
   subject: string
@@ -17,6 +18,42 @@ export type Me = {
   claimedRoles: string[]
   mfa: boolean
   memberships: Membership[]
+  /** Whether a login with no org may open a seller account itself (self-serve sign-up, off by default). */
+  selfServe?: boolean
+}
+
+/** Where the login stands on selling by itself. INVITED: it has orgs, none of them self-serve. */
+export type SellingStatus = 'NOT_STARTED' | 'INVITED' | 'WAITING' | 'ADMITTED' | 'DECLINED'
+export type Terms = { version: string; text: string; sha256: string }
+/** @param training the optional opt-in to let their photos and grades train our models */
+export type SellingState = {
+  open: boolean
+  emailVerified: boolean
+  status: SellingStatus
+  orgId: string | null
+  orgName: string | null
+  appliedAt: string | null
+  decidedAt: string | null
+  /** Why they were declined. */
+  note: string | null
+  terms: Terms
+  training: Terms
+}
+/** A self-serve sign-up in the admin's list; admitted is null while it waits. */
+export type SellerRequest = {
+  id: string
+  orgId: string
+  orgName: string | null
+  userId: string
+  email: string | null
+  attempt: number
+  appliedAt: string
+  trainingOptIn: boolean
+  admitted: boolean | null
+  automatic: boolean
+  decidedAt: string | null
+  decidedBy: string | null
+  note: string | null
 }
 
 export type Org = { id: string; name: string; type: OrgType; createdAt: string; members: number }

@@ -98,7 +98,7 @@ The methodology's worked example (FMV $411 → RV $481 → QSV $314 → stressed
 
 | Module | Owns |
 |---|---|
-| `identity` | Orgs, users, roles, invites, data-sharing agreements and training consent |
+| `identity` | Orgs, users, roles, invites, self-serve seller sign-up and its waitlist (built 2026-12-09, off by default; [auth.md](auth.md#who-gets-in)), buyer requests, data-sharing agreements and training consent |
 | `intake` | Collections, submission batches, card items, photos, photo quality checks |
 | `provenance` | Authenticity verifications and custody records per card item (built 2026-10-18; it needs both `intake` and `catalog`, so it isn't part of `intake`) |
 | `catalog` | Catalog cards and variants, identification (provider suggestion + reviewer confirm) |
@@ -225,7 +225,7 @@ Notes on key entities:
 
 ## 7. Security
 
-- Managed OIDC (free tier) with Spring Security as a resource server. Roles ADMIN, PARTNER, COLLECTOR. MFA required for ADMIN. ADMIN comes from the token; PARTNER and COLLECTOR come from org membership in Postgres, created by accepting an invite link (decided 2026-10-16). See [auth.md](auth.md).
+- Managed OIDC (free tier) with Spring Security as a resource server. Roles ADMIN, PARTNER, COLLECTOR. MFA required for ADMIN. ADMIN comes from the token; PARTNER and COLLECTOR come from org membership in Postgres, created by accepting an invite link (decided 2026-10-16), or, for sellers, by self-serve sign-up through a waitlist when `pokemans.signup.self-serve` is on (Zach, 2026-12-09; off until Zach's employment-IP decision). See [auth.md](auth.md#who-gets-in).
 - Invite-only onboarding for partners in v1. Collectors self-register behind an allowlist until pilots end.
 - Presigned upload URLs scoped to one key, short expiry, content-type and size limits. The photo bucket is private. R2 has no bucket versioning, so the app never overwrites a photo and the nightly backup copies the bucket to a second bucket it never deletes from ([hosting.md](hosting.md)). Reports are served through short-lived signed links.
 - Secrets live in the host's environment config (a `.env` on the server), never in the repo.

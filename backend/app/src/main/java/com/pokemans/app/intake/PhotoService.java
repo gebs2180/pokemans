@@ -4,6 +4,7 @@ import com.pokemans.app.identity.Consents;
 import com.pokemans.app.identity.CurrentUser;
 import com.pokemans.app.identity.OrgAccess;
 import com.pokemans.app.identity.OrgType;
+import com.pokemans.app.identity.SellerSignup;
 import com.pokemans.app.intake.IntakeViews.PhotoView;
 import com.pokemans.app.intake.IntakeViews.UploadSlot;
 import com.pokemans.app.storage.BlobStore;
@@ -45,6 +46,7 @@ class PhotoService {
     private static final Duration CHECK_WAIT = Duration.ofSeconds(60);
 
     private final IntakeService intake;
+    private final SellerSignup signup;
     private final CurrentUser currentUser;
     private final PhotoRepository photos;
     private final BlobStore blobs;
@@ -60,7 +62,8 @@ class PhotoService {
     PhotoService(IntakeService intake, CurrentUser currentUser, PhotoRepository photos, BlobStore blobs,
                  StorageProperties storage, QualityProperties qualityProperties, ApplicationEventPublisher events,
                  OrgAccess access, Consents consents, PhotoDecodes decodes, CleanBackService cleanBacks,
-                 PlatformTransactionManager transactions) {
+                 PlatformTransactionManager transactions, SellerSignup signup) {
+        this.signup = signup;
         this.cleanBacks = cleanBacks;
         this.intake = intake;
         this.currentUser = currentUser;
@@ -80,6 +83,7 @@ class PhotoService {
         CardItem card = intake.requireCard(orgId, cardId);
         if (access.require(orgId, OrgType.values()).getType() != OrgType.PARTNER) {
             consents.requireAccepted(orgId);
+            signup.requireAdmitted(orgId);
         }
         requireNotFrozen(card);
         if (!ACCEPTED_TYPES.contains(contentType)) {
@@ -138,6 +142,7 @@ class PhotoService {
     private PhotoView check(UUID orgId, UUID photoId) {
         if (access.require(orgId, OrgType.values()).getType() != OrgType.PARTNER) {
             consents.requireAccepted(orgId);
+            signup.requireAdmitted(orgId);
         }
         // Locks photo then card: a repeated confirm waits and sees the stored result, and confirms of the
         // card's other photos run one at a time, so the capture finishing is published exactly once.

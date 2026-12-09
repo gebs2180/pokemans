@@ -99,6 +99,8 @@ export type ApiTypesMatchTheBackend = {
   ConsentStatus: Ok<Covers<S['ConsentControllerConsentStatus'], A.ConsentStatus>>
   BuyingState: Ok<Covers<S['BuyingState'], A.BuyingState>>
   BuyerRequest: Ok<Covers<S['BuyingRequest'], A.BuyerRequest>>
+  SellingState: Ok<Covers<S['SellerSignupState'], A.SellingState>>
+  SellerRequest: Ok<Covers<S['SellerSignupRequest'], A.SellerRequest>>
   OutcomeView: Ok<Covers<S['OutcomeControllerOutcomeView'], A.OutcomeView>>
   CatalogCardView: Ok<Covers<S['CatalogControllerCatalogCardView'], A.CatalogCardView>>
   CardReadingView: Ok<Covers<S['CatalogControllerReadingView'], A.CardReadingView>>

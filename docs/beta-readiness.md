@@ -57,7 +57,9 @@ Not yet done, in rough order:
 - [ ] Splitting "paid" from "arrived" on a deal (audit finding 5), which fits with the next buyer-terms review.
 
 ## Can wait
-- Self-serve sign-up (testers come in by invite).
+- Turning on self-serve seller sign-up. It's built, through a waitlist, and off (`SIGNUP_SELF_SERVE=false`); turning it
+  on waits on Zach's employment-IP decision (Zach, 2026-12-09). See [auth.md](auth.md#who-gets-in). Testers come in by
+  invite meanwhile.
 - Automated price refreshes (the nightly job is off until a price source is licensed).
 - Payment through us.
 - Email notifications (M6).

@@ -65,6 +65,7 @@ services:
       POKETRACE_AUTO_MAP_ENABLED: ${POKETRACE_AUTO_MAP_ENABLED:-false}
       PRICING_INGESTION_ENABLED: ${PRICING_INGESTION_ENABLED:-false}
       PRICING_HEALTHCHECK_URL: ${PRICING_HEALTHCHECK_URL:-}
+      SIGNUP_SELF_SERVE: ${SIGNUP_SELF_SERVE:-false}
     # A 4 GB VPS: the JVM takes 60% of this limit as heap.
     mem_limit: 1536m
     logging: *logging

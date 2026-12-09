@@ -10,6 +10,7 @@ import { BuyingNotice } from './AccountPage'
 import { AddressPanel } from './AddressForm'
 import { ContainerView } from './ContainerPage'
 import { HowItWorksGuide, type GuideFor } from './HowItWorksPage'
+import { Waitlist } from './StartSelling'
 import { message } from '../format'
 
 export function OrgPage() {
@@ -42,6 +43,15 @@ export function OrgHome({ orgId, title, lead }: { orgId: string; title?: string;
   const containers = (
     <Containers orgId={orgId} title={title ?? org.name} lead={lead} kind={containerKind(org.type)} contributor={org.type === 'CONTRIBUTOR'} />
   )
+  // A self-serve seller not let in yet: no binder to add to, just where they stand.
+  if (org.waitlist === 'WAITING' || org.waitlist === 'DECLINED') {
+    return (
+      <>
+        <h1>{title ?? org.name}</h1>
+        <Waitlist status={org.waitlist} />
+      </>
+    )
+  }
   if (org.type === 'COLLECTOR') {
     return (
       <ConsentGate orgId={orgId} title="Before you sell" intro="Please read what posting a card for sale commits you to." accepted="seller terms" guide="seller">

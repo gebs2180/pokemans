@@ -190,6 +190,11 @@ public class AdminDeletionService {
                 {"ship_address", "delete from ship_address where org_id = ?"},
                 {"consent_record", "delete from consent_record where org_id = ?"},
                 {"invite", "delete from invite where org_id = ?"},
+                // Requests to sell (V46) and to buy (V43), and their answers: access records, gone with the access.
+                {"seller_decision", "delete from seller_decision where application_id in (select id from seller_application where org_id = ?)"},
+                {"seller_application", "delete from seller_application where org_id = ?"},
+                {"buyer_decision", "delete from buyer_decision where application_id in (select id from buyer_application where org_id = ?)"},
+                {"buyer_application", "delete from buyer_application where org_id = ?"},
                 {"membership", "delete from membership where org_id = ?"},
                 {"org", "delete from org where id = ?"},
         };

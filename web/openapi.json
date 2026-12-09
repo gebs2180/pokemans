@@ -3480,11 +3480,14 @@
             },
             "type" : "array"
           },
+          "selfServe" : {
+            "type" : "boolean"
+          },
           "subject" : {
             "type" : "string"
           }
         },
-        "required" : [ "claimedRoles", "issuer", "memberships", "mfa", "roles", "subject" ]
+        "required" : [ "claimedRoles", "issuer", "memberships", "mfa", "roles", "selfServe", "subject" ]
       },
       "MeControllerMembershipView" : {
         "properties" : {
@@ -3502,9 +3505,13 @@
           "role" : {
             "enum" : [ "ADMIN", "PARTNER", "COLLECTOR", "CONTRIBUTOR", "BUYER" ],
             "type" : "string"
+          },
+          "waitlist" : {
+            "enum" : [ "NOT_STARTED", "INVITED", "WAITING", "ADMITTED", "DECLINED" ],
+            "type" : "string"
           }
         },
-        "required" : [ "orgId", "orgName", "orgType", "role" ]
+        "required" : [ "orgId", "orgName", "orgType", "role", "waitlist" ]
       },
       "OfferAdminControllerReasonBody" : {
         "properties" : {
@@ -4986,6 +4993,139 @@
         },
         "required" : [ "collectionId", "id", "issuedAt", "lenderAlpha", "runId", "sha256", "sizeBytes", "templateVersion", "type" ]
       },
+      "SellerSignupControllerAdmitBody" : {
+        "properties" : {
+          "ids" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "maxItems" : 200,
+            "minItems" : 0,
+            "type" : "array"
+          }
+        },
+        "required" : [ "ids" ]
+      },
+      "SellerSignupControllerDeclineBody" : {
+        "properties" : {
+          "note" : {
+            "maxLength" : 2000,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "note" ]
+      },
+      "SellerSignupControllerStartBody" : {
+        "properties" : {
+          "orgName" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "termsVersion" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "trainingOptIn" : {
+            "type" : "boolean"
+          },
+          "trainingVersion" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "orgName", "termsVersion", "trainingOptIn", "trainingVersion" ]
+      },
+      "SellerSignupRequest" : {
+        "properties" : {
+          "admitted" : {
+            "type" : "boolean"
+          },
+          "appliedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "attempt" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "automatic" : {
+            "type" : "boolean"
+          },
+          "decidedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "decidedBy" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "orgId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "orgName" : {
+            "type" : "string"
+          },
+          "trainingOptIn" : {
+            "type" : "boolean"
+          },
+          "userId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "admitted", "appliedAt", "attempt", "automatic", "decidedAt", "decidedBy", "email", "id", "note", "orgId", "orgName", "trainingOptIn", "userId" ]
+      },
+      "SellerSignupState" : {
+        "properties" : {
+          "appliedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "decidedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "emailVerified" : {
+            "type" : "boolean"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "open" : {
+            "type" : "boolean"
+          },
+          "orgId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "orgName" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "NOT_STARTED", "INVITED", "WAITING", "ADMITTED", "DECLINED" ],
+            "type" : "string"
+          },
+          "terms" : {
+            "$ref" : "#/components/schemas/ConsentsTerms"
+          },
+          "training" : {
+            "$ref" : "#/components/schemas/ConsentsTerms"
+          }
+        },
+        "required" : [ "appliedAt", "decidedAt", "emailVerified", "note", "open", "orgId", "orgName", "status", "terms", "training" ]
+      },
       "ShippingBillingBuyerCharges" : {
         "properties" : {
           "buyerName" : {
@@ -5552,7 +5692,7 @@
   "paths" : {
     "/api/admin/buyers" : {
       "get" : {
-        "operationId" : "requests",
+        "operationId" : "requests_1",
         "responses" : {
           "200" : {
             "content" : {
@@ -5600,7 +5740,7 @@
     },
     "/api/admin/buyers/{requestId}/decline" : {
       "post" : {
-        "operationId" : "decline",
+        "operationId" : "decline_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -7168,7 +7308,7 @@
         "tags" : [ "valuation-controller" ]
       },
       "post" : {
-        "operationId" : "start",
+        "operationId" : "start_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "orgId",
@@ -7660,6 +7800,122 @@
         "tags" : [ "condition-controller" ]
       }
     },
+    "/api/admin/sellers" : {
+      "get" : {
+        "operationId" : "requests",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/SellerSignupRequest"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "seller-signup-controller" ]
+      }
+    },
+    "/api/admin/sellers/admit" : {
+      "post" : {
+        "operationId" : "admitAll",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SellerSignupControllerAdmitBody"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/SellerSignupRequest"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "seller-signup-controller" ]
+      }
+    },
+    "/api/admin/sellers/{requestId}/admit" : {
+      "post" : {
+        "operationId" : "admit",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "requestId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SellerSignupRequest"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "seller-signup-controller" ]
+      }
+    },
+    "/api/admin/sellers/{requestId}/decline" : {
+      "post" : {
+        "operationId" : "decline",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "requestId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SellerSignupControllerDeclineBody"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SellerSignupRequest"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "seller-signup-controller" ]
+      }
+    },
     "/api/admin/shipping/charges" : {
       "get" : {
         "operationId" : "charges",
@@ -8055,7 +8311,7 @@
     },
     "/api/me/buying" : {
       "get" : {
-        "operationId" : "state",
+        "operationId" : "state_1",
         "responses" : {
           "200" : {
             "content" : {
@@ -8139,6 +8395,50 @@
           }
         },
         "tags" : [ "email-preferences-controller" ]
+      }
+    },
+    "/api/me/selling" : {
+      "get" : {
+        "operationId" : "state",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SellerSignupState"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "seller-signup-controller" ]
+      },
+      "post" : {
+        "operationId" : "start",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SellerSignupControllerStartBody"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SellerSignupState"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "seller-signup-controller" ]
       }
     },
     "/api/orgs/{orgId}/batches" : {

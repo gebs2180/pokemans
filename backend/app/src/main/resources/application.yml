@@ -55,6 +55,12 @@ pokemans:
     require-admin-mfa: true
   invites:
     ttl: 7d
+  # Self-serve seller sign-up through a waitlist (Zach, 2026-12-09; docs/auth.md). Off: only invite links let people in.
+  # Turning it on waits on Zach's employment-IP decision. The two numbers are defaults to confirm.
+  signup:
+    self-serve: ${SIGNUP_SELF_SERVE:false}
+    auto-admit-per-day: 10
+    self-serve-cards-per-day: 300
   storage:
     endpoint: ${STORAGE_ENDPOINT:http://localhost:9000}
     public-endpoint: ${STORAGE_PUBLIC_ENDPOINT:}

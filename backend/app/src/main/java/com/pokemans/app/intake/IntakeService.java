@@ -5,6 +5,7 @@ import com.pokemans.app.identity.CurrentUser;
 import com.pokemans.app.identity.Org;
 import com.pokemans.app.identity.OrgAccess;
 import com.pokemans.app.identity.OrgType;
+import com.pokemans.app.identity.SellerSignup;
 import com.pokemans.app.intake.IntakeViews.CardView;
 import com.pokemans.app.intake.IntakeViews.ContainerDetail;
 import com.pokemans.app.intake.IntakeViews.ContainerSummary;
@@ -42,10 +43,12 @@ class IntakeService {
     private final BlobStore blobs;
     private final StorageProperties storage;
     private final ObjectProvider<CaptureFreeze> freezes;
+    private final SellerSignup signup;
 
     IntakeService(OrgAccess access, CurrentUser currentUser, SubmissionBatchRepository batches,
                   CardCollectionRepository collections, CardItemRepository cards, PhotoRepository photos, BlobStore blobs,
-                  StorageProperties storage, ObjectProvider<CaptureFreeze> freezes) {
+                  StorageProperties storage, ObjectProvider<CaptureFreeze> freezes, SellerSignup signup) {
+        this.signup = signup;
         this.access = access;
         this.currentUser = currentUser;
         this.batches = batches;
@@ -127,6 +130,8 @@ class IntakeService {
     CardView addCardToCollection(UUID orgId, UUID collectionId, String label, boolean lot, int quantity) {
         access.require(orgId, COLLECTION_ORGS);
         collections.findByIdAndOrgId(collectionId, orgId).orElseThrow(() -> notFound("Collection"));
+        // A self-serve seller waiting for the admin adds nothing, and self-serve sellers share one daily cap.
+        signup.beforeNewCard(orgId);
         CardItem card = cards.save(CardItem.inCollection(orgId, collectionId, label, lot, quantity, currentUser.id()));
         return IntakeViews.card(card, List.of());
     }
