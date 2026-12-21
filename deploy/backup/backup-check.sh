@@ -55,8 +55,9 @@ rclone lsf -R --files-only "backups:${BACKUP_BUCKET}/photos-age" | sort > "$work
 sed -n 's/\.age$//p' "$work/sealed.txt" | sort > "$work/copied.txt"
 missing=$(comm -23 "$work/photos.txt" "$work/copied.txt" | wc -l)
 echo "backup-check: $(wc -l < "$work/photos.txt") photos, $(wc -l < "$work/copied.txt") encrypted copies, ${missing} missing"
-(( missing == 0 )) || problem "${missing} photos have no encrypted copy, e.g. $(comm -23 "$work/photos.txt" "$work/copied.txt" | head -n 1)"
-rclone lsf -R --files-only --format tp "backups:${BACKUP_BUCKET}/photos-age" | sort -r | head -n 5 | cut -d';' -f2 > "$work/sample.txt"
+(( missing == 0 )) || problem "${missing} photos have no encrypted copy, e.g. $(comm -23 "$work/photos.txt" "$work/copied.txt" | sed -n '1p')"
+# sed, not head: head exits after five lines, sort then dies of SIGPIPE, and pipefail fails the whole check.
+rclone lsf -R --files-only --format tp "backups:${BACKUP_BUCKET}/photos-age" | sort -r | sed -n '1,5p' | cut -d';' -f2 > "$work/sample.txt"
 while IFS= read -r key; do
   [[ "$(rclone cat "backups:${BACKUP_BUCKET}/photos-age/${key}" --count ${#header})" == "$header" ]] \
     || problem "photos-age/${key} doesn't start with the age header"
