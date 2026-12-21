@@ -236,6 +236,8 @@ nohup bash ~/pokemans/deploy/deploy.sh <sha> > ~/deploy.log 2>&1 & tail -f ~/dep
 
 It's the same deploy for an older commit: backup, restart, health wait. The checkout is left on that commit (detached), and the next plain `deploy.sh` goes back to the latest main. **Database migrations don't roll back.** Flyway only runs forward, so going back past a commit that changed `db/migration` leaves the newer schema under the older code. The script refuses that unless you add `--force`. Only force it when the migration only added things the older code ignores (a new table, column with a default, or index). Otherwise fix forward, or restore the pre-deploy backup the deploy took (see the restore steps below), which loses anything written since.
 
+**Disk space.** After a successful deploy, `deploy.sh` removes older images, cuts Docker's build cache to the 5 GB used most recently, and prints the free space. `prod-check.sh` warns when the disk is 85% full or more; `docker system df` on the server shows what Docker is holding. `deploy.sh` runs from the checkout as it was before the deploy, so a change to the script itself takes effect from the deploy after the one that brings it in.
+
 **Fallback: build on the server.** If GHCR or the Images workflow is down, `deploy.sh --build` (optionally with a SHA) builds the three images on the box from that commit, as deploys used to, then deploys them the same way. It takes about 10 minutes on a CX23 and competes with the running backend for memory. The web image then takes its Auth0 settings from `.env`.
 
 **Check prod without changing anything.** Run this from a checkout. It reports the commit, services, health and recent backend errors:

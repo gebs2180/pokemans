@@ -14,6 +14,9 @@ set -euo pipefail
 registry=ghcr.io/gebs2180
 images=(backend web backup)
 history_file=~/deploy-history
+# The build cache only grows from `--build` deploys, and Docker's own limit on it is far above what this disk
+# can hold. The most recently used part is kept, so the next build stays quick.
+build_cache_limit=5gb
 migrations=backend/app/src/main/resources/db/migration
 
 # Everything runs from main(), so bash has read the whole script before `git checkout` replaces this file.
@@ -113,6 +116,7 @@ main() {
   prune_images
   $compose ps
   echo "Deployed $(git log -1 --format='%h %s' "$sha"). Previous: ${previous:0:12}"
+  echo "Disk: $(df -h --output=avail,pcent / | awk 'NR == 2 {print $1 " free, " $2 " used"}')"
 }
 
 # The backend image has a health check (/actuator/health). Give it up to 5 minutes: Flyway runs first.
@@ -132,14 +136,18 @@ wait_healthy() {
 }
 
 # Keep the images of the last three deploys, for rollback without a download; GHCR keeps every SHA anyway.
+# The deploy has already succeeded here, so a cleanup that fails only warns.
 prune_images() {
   local keep img
-  keep=$(awk '{print $2}' "$history_file" | tail -n 3)
+  keep=$(awk '{print $2}' "$history_file" | tail -n 3) ||
+    { echo "Warning: couldn't read $history_file, so nothing was pruned" >&2; return 0; }
   { docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -E "^$registry/pokemans-[a-z]+:[0-9a-f]{40}$" || true; } |
     while read -r img; do
       grep -qx "${img##*:}" <<< "$keep" || docker image rm "$img" > /dev/null 2>&1 || true
     done
-  docker image prune -f > /dev/null
+  docker image prune -f > /dev/null || echo "Warning: couldn't prune dangling images" >&2
+  docker builder prune --force --all --max-used-space "$build_cache_limit" > /dev/null ||
+    echo "Warning: couldn't prune the build cache" >&2
 }
 
 main "$@"
