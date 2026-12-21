@@ -2080,6 +2080,9 @@
           "orgName" : {
             "type" : "string"
           },
+          "preGradeFailed" : {
+            "type" : "boolean"
+          },
           "priced" : {
             "type" : "boolean"
           },
@@ -2088,7 +2091,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "assessment", "cardId", "confidence", "createdAt", "identified", "identifiedAs", "label", "openRequests", "orgId", "orgName", "priced", "waitingSince" ]
+        "required" : [ "assessment", "cardId", "confidence", "createdAt", "identified", "identifiedAs", "label", "openRequests", "orgId", "orgName", "preGradeFailed", "priced", "waitingSince" ]
       },
       "ConditionControllerRequestView" : {
         "properties" : {

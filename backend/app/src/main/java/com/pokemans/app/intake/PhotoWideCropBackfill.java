@@ -2,7 +2,9 @@ package com.pokemans.app.intake;
 
 import com.pokemans.app.storage.BlobStore;
 import com.pokemans.app.storage.ImageGuard;
+import com.pokemans.app.storage.PhotoDecodes;
 import com.pokemans.app.storage.StorageProperties;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -25,6 +27,9 @@ class PhotoWideCropBackfill {
 
     private static final Logger log = LoggerFactory.getLogger(PhotoWideCropBackfill.class);
 
+    /** How long one photo waits for its turn at decoding; after that it counts as failed and the next run tries again. */
+    private static final Duration DECODE_WAIT = Duration.ofMinutes(2);
+
     /**
      * @param checked          photos looked at for wide crops in this run
      * @param made             wide crops made
@@ -45,14 +50,16 @@ class PhotoWideCropBackfill {
     private final BlobStore blobs;
     private final StorageProperties storage;
     private final CleanBackService cleanBacks;
+    private final PhotoDecodes decodes;
     private final TransactionTemplate transaction;
 
     PhotoWideCropBackfill(PhotoRepository photos, BlobStore blobs, StorageProperties storage, CleanBackService cleanBacks,
-                          PlatformTransactionManager transactions) {
+                          PhotoDecodes decodes, PlatformTransactionManager transactions) {
         this.photos = photos;
         this.blobs = blobs;
         this.storage = storage;
         this.cleanBacks = cleanBacks;
+        this.decodes = decodes;
         this.transaction = new TransactionTemplate(transactions);
     }
 
@@ -63,7 +70,8 @@ class PhotoWideCropBackfill {
         int failed = 0;
         for (UUID id : ids) {
             try {
-                Boolean ok = transaction.execute(status -> one(id));
+                // The turn first, then the transaction, so no connection or lock is held while waiting.
+                Boolean ok = decodes.withTurn(DECODE_WAIT, () -> transaction.execute(status -> one(id)));
                 if (Boolean.TRUE.equals(ok)) {
                     made++;
                 } else {

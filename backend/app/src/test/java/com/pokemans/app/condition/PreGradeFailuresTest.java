@@ -59,6 +59,22 @@ class PreGradeFailuresTest {
         }
     }
 
+    private boolean automaticWith(PreGradeProvider... enabled) {
+        return new PreGradeFailures(requests, assessmentRepository, assessments, cardItems, List.of(enabled)).automaticCheckEnabled();
+    }
+
+    @Test
+    void ourOwnCenteringMeasurementIsNotAnAutomaticCheck() {
+        PreGradeProvider centering = mock(PreGradeProvider.class);
+        when(centering.name()).thenReturn(CenteringPreGradeProvider.NAME);
+        PreGradeProvider cardGrade = mock(PreGradeProvider.class);
+        when(cardGrade.name()).thenReturn(CardGradePreGradeProvider.NAME);
+
+        assertThat(automaticWith()).isFalse();
+        assertThat(automaticWith(centering)).isFalse();
+        assertThat(automaticWith(centering, cardGrade)).isTrue();
+    }
+
     @Test
     void aCardWhoseLatestPreGradeFailedAndHasNoAssessmentCounts() {
         requestsAre(failed(List.of(front, back), "CardGrade couldn't grade the card: blurry"));
@@ -68,6 +84,7 @@ class PreGradeFailuresTest {
         assertThat(summary.outOfCreditsCards()).isZero();
         assertThat(summary.outOfCredits()).isFalse();
         assertThat(failures.failed(card)).isTrue();
+        assertThat(failures.failedAmong(List.of(card))).containsExactly(card);
     }
 
     @Test

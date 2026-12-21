@@ -81,10 +81,7 @@ class PhotoService {
     @Transactional
     UploadSlot requestUpload(UUID orgId, UUID cardId, Photo.Side side, String contentType, long sizeBytes) {
         CardItem card = intake.requireCard(orgId, cardId);
-        if (access.require(orgId, OrgType.values()).getType() != OrgType.PARTNER) {
-            consents.requireAccepted(orgId);
-            signup.requireAdmitted(orgId);
-        }
+        requireMayUpload(orgId);
         requireNotFrozen(card);
         if (!ACCEPTED_TYPES.contains(contentType)) {
             throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Photos must be JPEG or PNG. On an iPhone, set Settings, Camera, Formats to Most Compatible, then take it again.");
@@ -111,11 +108,18 @@ class PhotoService {
     }
 
     /**
-     * Waits its turn outside the transaction, so a burst of photos holds no database connections and
+     * Idempotent: confirming a photo that was already checked returns the stored result. Whoever may not confirm this
+     * photo is told so before it queues for a turn.
+     *
+     * <p>Waits its turn outside the transaction, so a burst of photos holds no database connections and
      * only a few decode at once: phone photos at full size could otherwise exhaust the server. The
-     * turns are shared with our centering measurement ({@link PhotoDecodes}).
+     * turns are shared with everything else that decodes one ({@link PhotoDecodes}).
      */
     PhotoView confirm(UUID orgId, UUID photoId) {
+        PhotoView already = transaction.execute(status -> alreadyChecked(orgId, photoId));
+        if (already != null) {
+            return already;
+        }
         try {
             return decodes.withTurn(CHECK_WAIT, () -> transaction.execute(status -> check(orgId, photoId)));
         } catch (PhotoDecodes.Busy e) {
@@ -123,7 +127,25 @@ class PhotoService {
         }
     }
 
-    /** Idempotent: confirming a photo that was already checked returns the stored result. */
+    /** The stored result, or null when the photo still needs its check. Refuses a caller who may not confirm it. No locks. */
+    private PhotoView alreadyChecked(UUID orgId, UUID photoId) {
+        requireMayUpload(orgId);
+        Photo photo = photos.findByIdAndOrgId(photoId, orgId).orElseThrow(() -> IntakeService.notFound("Photo"));
+        CardItem card = intake.requireCard(orgId, photo.getCardItemId());
+        if (photo.getStatus() != Photo.Status.AWAITING_UPLOAD) {
+            return IntakeViews.photo(photo);
+        }
+        requireNotFrozen(card);
+        return null;
+    }
+
+    private void requireMayUpload(UUID orgId) {
+        if (access.require(orgId, OrgType.values()).getType() != OrgType.PARTNER) {
+            consents.requireAccepted(orgId);
+            signup.requireAdmitted(orgId);
+        }
+    }
+
     private void storeSurface(Photo photo, CardDetector.Surface surface) {
         blobs.putIfAbsent(storage.photoBucket(), photo.surfaceStorageKey(), surface.hiResJpeg(), "image/jpeg");
         blobs.putIfAbsent(storage.photoBucket(), photo.surfaceDetailStorageKey(), surface.detailJpeg(), "image/jpeg");
@@ -139,11 +161,9 @@ class PhotoService {
         }
     }
 
+    /** Runs with a decode turn held. Everything {@link #alreadyChecked} asked is asked again: it may have changed during the wait. */
     private PhotoView check(UUID orgId, UUID photoId) {
-        if (access.require(orgId, OrgType.values()).getType() != OrgType.PARTNER) {
-            consents.requireAccepted(orgId);
-            signup.requireAdmitted(orgId);
-        }
+        requireMayUpload(orgId);
         // Locks photo then card: a repeated confirm waits and sees the stored result, and confirms of the
         // card's other photos run one at a time, so the capture finishing is published exactly once.
         Photo photo = photos.findLockedByIdAndOrgId(photoId, orgId).orElseThrow(() -> IntakeService.notFound("Photo"));

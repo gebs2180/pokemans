@@ -1,6 +1,7 @@
 package com.pokemans.app.condition;
 
 import com.pokemans.app.intake.CardOutline;
+import com.pokemans.app.storage.ImageGuard;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -181,6 +182,9 @@ final class CenteringMeasurer {
     }
 
     Result measure(byte[] imageBytes) {
+        if (ImageGuard.safeHeader(imageBytes).isEmpty()) {
+            return new Unmeasured("the photo doesn't decode");
+        }
         MatOfByte encoded = new MatOfByte(imageBytes);
         Mat image = Imgcodecs.imdecode(encoded, Imgcodecs.IMREAD_COLOR);
         try {

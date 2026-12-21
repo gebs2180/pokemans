@@ -234,6 +234,11 @@ class CardStatusService {
                         "The automatic condition check didn't work for this card, so we'll check it by hand, usually within a "
                                 + "day or two." + OFFER_EMAIL, false).withWaitingSince(identified);
             }
+            if (!preGradeFailures.automaticCheckEnabled()) {
+                return new CardStatus(cardId, Stage.ASSESSING, identity,
+                        "We check its condition by hand from the photos, usually within a day or two." + OFFER_EMAIL, false)
+                        .withWaitingSince(identified);
+            }
             return new CardStatus(cardId, Stage.ASSESSING, identity,
                     "We're reviewing its condition from the photos. It usually takes a few minutes, or a day or two if a "
                             + "person needs to look." + OFFER_EMAIL, false).withWaitingSince(identified);

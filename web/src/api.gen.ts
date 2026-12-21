@@ -2784,6 +2784,7 @@ export interface components {
             /** Format: uuid */
             orgId: string;
             orgName: string;
+            preGradeFailed: boolean;
             priced: boolean;
             /** Format: date-time */
             waitingSince: string;

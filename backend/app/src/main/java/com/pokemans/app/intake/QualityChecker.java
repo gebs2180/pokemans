@@ -55,24 +55,19 @@ class QualityChecker {
         if (ImageGuard.safeHeader(imageBytes).isEmpty()) {
             return new Result(null, null, null, null, null, List.of(RetakeReason.UNREADABLE));
         }
-        BufferedImage image;
-        try {
-            image = ImageIO.read(new ByteArrayInputStream(imageBytes));
-        } catch (IOException e) {
-            image = null;
-        }
-        if (image == null) {
+        Analysed photo = decode(imageBytes, properties.analysisLongSidePx());
+        if (photo == null) {
             return new Result(null, null, null, null, null, List.of(RetakeReason.UNREADABLE));
         }
 
-        int width = image.getWidth();
-        int height = image.getHeight();
+        int width = photo.width();
+        int height = photo.height();
         List<RetakeReason> reasons = new ArrayList<>();
         if (Math.min(width, height) < properties.minShortSidePx() || Math.max(width, height) < properties.minLongSidePx()) {
             reasons.add(RetakeReason.RESOLUTION_TOO_LOW);
         }
 
-        BufferedImage analysed = downscale(image, properties.analysisLongSidePx());
+        BufferedImage analysed = photo.image();
         int[][] luma = luma(analysed);
         double blur = laplacianVariance(luma);
         double glare = glareFraction(luma, properties.glareLuma());
@@ -102,6 +97,23 @@ class QualityChecker {
             reasons.add(RetakeReason.GLARE);
         }
         return new Result(width, height, blur, glare, card, reasons, ImageHash.of(analysed));
+    }
+
+    /** @param width the original's width, not the analysed image's */
+    private record Analysed(int width, int height, BufferedImage image) {
+    }
+
+    /**
+     * Null when the image can't be read. The full-size decode lives only in here, so it can be freed before the card
+     * detector decodes the same photo again. Decoding at a smaller size instead would change the blur and glare values.
+     */
+    private static Analysed decode(byte[] imageBytes, int longSide) {
+        try {
+            BufferedImage full = ImageIO.read(new ByteArrayInputStream(imageBytes));
+            return full == null ? null : new Analysed(full.getWidth(), full.getHeight(), downscale(full, longSide));
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     private static BufferedImage downscale(BufferedImage image, int longSide) {

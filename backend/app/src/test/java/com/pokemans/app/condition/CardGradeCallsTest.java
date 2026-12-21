@@ -68,7 +68,7 @@ class CardGradeCallsTest {
                 new BigDecimal("0.25"), new BigDecimal("0.02"), null,
                 new ConditionProperties.CardGrade(true, "cgrd_test", URI.create("https://cardgrade.test"), "PSA",
                         Duration.ofSeconds(30), gradesPerMinute, 50, Duration.ofHours(1)), null);
-        provider = new CardGradePreGradeProvider(properties, builder, clock);
+        provider = new CardGradePreGradeProvider(properties, ImageTurns.one(), builder, clock);
     }
 
     @Test

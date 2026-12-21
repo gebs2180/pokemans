@@ -18,6 +18,7 @@ const item = (over: Partial<QueueItem>): QueueItem => ({
   openRequests: 0,
   priced: true,
   waitingSince: new Date(Date.now() - 5 * 86_400_000).toISOString(),
+  preGradeFailed: false,
   ...over,
 })
 

@@ -35,6 +35,12 @@ class CenteringMeasurerTest {
     private final CenteringMeasurer measurer = new CenteringMeasurer(new CardOutline(QUALITY));
 
     @Test
+    void aPhotoTooLargeToDecodeSafelyIsNotMeasured() {
+        assertThat(measurer.measure(com.pokemans.app.storage.ImageGuardTest.pngClaiming(9_248, 6_936)))
+                .isEqualTo(new CenteringMeasurer.Unmeasured("the photo doesn't decode"));
+    }
+
+    @Test
     void measuresACentredCardTurnedSlightly() {
         CenteringMeasurer.Result result = measurer.measure(png(photo(new Borders(48, 48, 48, 48), 2, true)));
 

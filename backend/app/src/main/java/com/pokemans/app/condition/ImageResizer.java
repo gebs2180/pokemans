@@ -40,6 +40,9 @@ final class ImageResizer {
     }
 
     private static byte[] jpeg(BufferedImage source, double scale) throws IOException {
+        if (scale == 1.0 && source.getType() == BufferedImage.TYPE_3BYTE_BGR) {
+            return write(source); // already opaque RGB: no second full-size copy
+        }
         int width = Math.max(1, (int) Math.round(source.getWidth() * scale));
         int height = Math.max(1, (int) Math.round(source.getHeight() * scale));
         BufferedImage target = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
@@ -50,8 +53,12 @@ final class ImageResizer {
         } finally {
             g.dispose();
         }
+        return write(target);
+    }
+
+    private static byte[] write(BufferedImage image) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ImageIO.write(target, "jpg", out);
+        ImageIO.write(image, "jpg", out);
         return out.toByteArray();
     }
 }

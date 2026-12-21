@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -56,10 +57,11 @@ class ConditionController {
      * @param priced  true once its catalog card has a PSA price table: raw cards are valued on PSA's table only
      * @param waitingSince when its current wait began: the latest of its last photo, its identification and its current
      *                     assessment (review finding 3)
+     * @param preGradeFailed unassessed because its automatic pre-grade failed ({@link PreGradeFailures})
      */
     record QueueItem(UUID cardId, UUID orgId, String label, Instant createdAt, boolean identified, String identifiedAs,
                      String assessment, Confidence confidence, int openRequests, String orgName, boolean priced,
-                     Instant waitingSince) {
+                     Instant waitingSince, boolean preGradeFailed) {
     }
 
     /**
@@ -136,6 +138,7 @@ class ConditionController {
         Map<UUID, Long> open = ids.isEmpty() ? Map.of()
                 : requestRepository.findByCardItemIdIn(ids).stream().filter(PredictionRequest::isOpen)
                 .collect(Collectors.groupingBy(PredictionRequest::getCardItemId, Collectors.counting()));
+        Set<UUID> failed = preGradeFailures.failedAmong(ids);
         Map<UUID, String> orgNames = new java.util.HashMap<>();
         cards.forEach(c -> orgNames.computeIfAbsent(c.orgId(), directory::orgName));
         return cards.stream().map(c -> {
@@ -152,7 +155,8 @@ class ConditionController {
                             : Assessments.builtOnRetiredProvider(a) ? "PROVIDER_RETIRED" : a.getAuthorType().name(),
                     a == null ? null : a.getConfidence(),
                     open.getOrDefault(c.id(), 0L).intValue(), orgNames.get(c.orgId()),
-                    id != null && prices.latest(id.catalogCardId(), "PSA").isPresent(), waitingSince);
+                    id != null && prices.latest(id.catalogCardId(), "PSA").isPresent(), waitingSince,
+                    failed.contains(c.id()));
         }).sorted(java.util.Comparator.comparing(QueueItem::waitingSince)).toList();
     }
 

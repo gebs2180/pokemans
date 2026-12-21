@@ -21,10 +21,15 @@ function NeedsAttention({ deals, dealsError }: { deals: DealAttention[] | null; 
 
   const f = failures.data
   const resumes = f.submitsResumeAt ? `; sending resumes ${new Date(f.submitsResumeAt).toLocaleString()}` : ''
+  // Each card counts on one line: a failed check has its own, and a card still to assess isn't also counted for its comps.
+  const byHand = queue.data.filter((i) => ['NONE', 'PHOTOS_CHANGED', 'PROVIDER_RETIRED'].includes(i.assessment) && i.openRequests === 0 && !i.preGradeFailed)
+  const noComps = (i: QueueItem) => i.identified && !i.priced
+  const alsoNoComps = byHand.filter(noComps).length
   const lines = [
+    { count: byHand.length, text: `to assess by hand${alsoNoComps > 0 ? ` (${alsoNoComps} also with no comps)` : ''}`, to: '/admin/review' },
     { count: f.failedCards - f.outOfCreditsCards, text: 'whose automatic condition check failed: Ask again, or assess by hand', to: '/admin/review' },
     { count: f.outOfCreditsCards, text: `waiting on CardGrade, which is out of credits${resumes}: Ask again once it has some`, to: '/admin/review' },
-    { count: queue.data.filter((i) => i.identified && !i.priced).length, text: 'with no comps', to: '/admin/review' },
+    { count: queue.data.filter((i) => noComps(i) && !byHand.includes(i) && !i.preGradeFailed).length, text: 'with no comps', to: '/admin/review' },
     { count: deals.length, text: 'with a return or payment to sort out', to: '/admin/deals' },
     { count: overdue.data.labels, text: "past the ship-by date, not marked shipped", to: '/admin/deals' },
     { count: poketrace.data.items.length, text: 'to map on PokeTrace', to: '/admin/poketrace' },
