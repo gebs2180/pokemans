@@ -13,6 +13,7 @@ import com.pokemans.app.identity.SecurityProperties;
 import com.pokemans.app.storage.BlobStore;
 import com.pokemans.app.storage.PhotoDecodes;
 import com.pokemans.app.storage.StorageProperties;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -54,6 +56,53 @@ class PhotoChecksAtOnceTest {
 
     @MockitoSpyBean
     private BlobStore blobs;
+
+    /** Whoever may not confirm a photo is told so at once, never after queueing for a turn to decode it. */
+    @Test
+    void whoMayConfirmIsCheckedBeforeWaitingForATurn() throws Exception {
+        TestApi api = new TestApi(mvc, security);
+        String subject = "auth0|turns-" + UUID.randomUUID();
+        String org = api.collectorOrg("Turns " + UUID.randomUUID(), subject);
+        var seller = api.user(subject, List.of());
+        String outsiderSubject = "auth0|outsider-" + UUID.randomUUID();
+        String otherOrg = api.collectorOrg("Outsider " + UUID.randomUUID(), outsiderSubject);
+        var outsider = api.user(outsiderSubject, List.of());
+        String confirmed = JsonPath.read(api.uploadPhoto(org, api.card(org, "Card", seller), "FRONT", TestImages.goodFront(), seller)
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.id");
+
+        int turns = storage.photoChecksAtOnce();
+        CountDownLatch held = new CountDownLatch(turns);
+        CountDownLatch release = new CountDownLatch(1);
+        try (ExecutorService pool = Executors.newFixedThreadPool(turns + 1)) {
+            for (int i = 0; i < turns; i++) {
+                pool.submit(() -> decodes.withTurn(Duration.ofSeconds(20), () -> {
+                    held.countDown();
+                    try {
+                        return release.await(40, TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return false;
+                    }
+                }));
+            }
+            try {
+                assertThat(held.await(20, TimeUnit.SECONDS)).as("every turn is taken").isTrue();
+                // Answered while every turn is taken, so none of these waited for one.
+                assertThat(pool.submit(() -> new int[] {
+                    confirmStatus(org, confirmed, outsider),
+                    confirmStatus(otherOrg, confirmed, outsider),
+                    confirmStatus(org, UUID.randomUUID().toString(), seller),
+                    confirmStatus(org, confirmed, seller),
+                }).get(15, TimeUnit.SECONDS)).containsExactly(404, 404, 404, 200);
+            } finally {
+                release.countDown();
+            }
+        }
+    }
+
+    private int confirmStatus(String org, String photo, JwtRequestPostProcessor who) throws Exception {
+        return mvc.perform(post("/api/orgs/" + org + "/photos/" + photo + "/confirm").with(who)).andReturn().getResponse().getStatus();
+    }
 
     @Test
     void aBurstOfPhotosIsCheckedAFewAtATime() throws Exception {

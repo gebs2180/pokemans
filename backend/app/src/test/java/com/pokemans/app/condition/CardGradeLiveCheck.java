@@ -41,7 +41,7 @@ class CardGradeLiveCheck {
                 new BigDecimal("0.25"), new BigDecimal("0.02"), null,
                 new ConditionProperties.CardGrade(true, key, URI.create("https://cardgrade.io"), "PSA",
                         Duration.ofSeconds(60), 10, 50, Duration.ofHours(1)), null);
-        CardGradePreGradeProvider provider = new CardGradePreGradeProvider(properties);
+        CardGradePreGradeProvider provider = new CardGradePreGradeProvider(properties, ImageTurns.one());
         JsonMapper json = JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
         Files.createDirectories(FIXTURES);
 

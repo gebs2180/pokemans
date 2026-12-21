@@ -244,6 +244,16 @@ class QualityCheckerTest {
     }
 
     @Test
+    void aPhotoWhoseDecodeWouldTakeTooMuchMemoryIsUnreadable() {
+        assertThat(checker.check(com.pokemans.app.storage.ImageGuardTest.pngClaiming(9_248, 6_936)).reasons())
+                .containsExactly(RetakeReason.UNREADABLE);
+        assertThat(checker.check(com.pokemans.app.storage.ImageGuardTest.pngClaiming(1_600, 1_200, 16, 2)).reasons())
+                .containsExactly(RetakeReason.UNREADABLE);
+        assertThat(checker.check(png(new BufferedImage(1600, 1200, BufferedImage.TYPE_USHORT_GRAY))).reasons())
+                .containsExactly(RetakeReason.UNREADABLE);
+    }
+
+    @Test
     void notAnImageIsUnreadable() {
         assertThat(checker.check("not an image".getBytes()).reasons()).containsExactly(RetakeReason.UNREADABLE);
     }

@@ -5,7 +5,9 @@ import com.pokemans.app.intake.CardItems;
 import com.pokemans.app.intake.CardOutline;
 import com.pokemans.app.intake.QualityProperties;
 import com.pokemans.app.storage.BlobStore;
+import com.pokemans.app.storage.PhotoDecodes;
 import com.pokemans.app.storage.StorageProperties;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
@@ -38,6 +40,8 @@ class CenteringLabels {
     private static final double CONTRAST_LIMIT = 4;
     private static final Size CONTRAST_TILES = new Size(16, 22);
     private static final int JPEG_QUALITY = 92;
+    /** How long a label request waits for its turn at decoding the photo. */
+    private static final Duration DECODE_WAIT = Duration.ofSeconds(60);
     private static final String DATA_URI = "data:image/jpeg;base64,";
 
     /**
@@ -72,16 +76,19 @@ class CenteringLabels {
     private final CurrentUser currentUser;
     private final BlobStore blobs;
     private final StorageProperties storage;
+    private final PhotoDecodes decodes;
     private final CardOutline outline;
 
     CenteringLabels(CenteringLabelRepository labels, ProviderPredictionRepository predictions, CardItems cardItems,
-                    CurrentUser currentUser, BlobStore blobs, StorageProperties storage, QualityProperties quality) {
+                    CurrentUser currentUser, BlobStore blobs, StorageProperties storage, PhotoDecodes decodes,
+                    QualityProperties quality) {
         this.labels = labels;
         this.predictions = predictions;
         this.cardItems = cardItems;
         this.currentUser = currentUser;
         this.blobs = blobs;
         this.storage = storage;
+        this.decodes = decodes;
         this.outline = new CardOutline(quality);
     }
 
@@ -95,7 +102,12 @@ class CenteringLabels {
         CardItems.PhotoRef photo = requireFacePhoto(cardId, photoId);
         Mat[] card = new Mat[1];
         CenteringMeasurer measurer = new CenteringMeasurer(outline, m -> card[0] = m.clone());
-        CenteringMeasurer.Result result = measurer.measure(blobs.read(storage.photoBucket(), photo.storageKey()));
+        CenteringMeasurer.Result result;
+        try {
+            result = read(measurer, photo);
+        } catch (PhotoDecodes.Busy e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Too many photos are being checked. Try again in a minute.", e);
+        }
         if (card[0] == null) {
             String reason = result instanceof CenteringMeasurer.Unmeasured u ? u.reason() : "the card wasn't straightened";
             return new Straightened(photo.id(), CenteringMeasurer.PX_PER_MM, CenteringMeasurer.CARD_WIDTH, CenteringMeasurer.CARD_HEIGHT,
@@ -112,16 +124,30 @@ class CenteringLabels {
     /**
      * What the measurer reads on a photo now, for the reveal after a blind label. Measured fresh rather than
      * read from the stored prediction, which may be of other photos. No transaction, like straightening.
+     * The label is already saved by now, so a busy server is a reading we don't have, never an error.
      */
     SystemReading measure(UUID cardId, UUID photoId) {
         CardItems.PhotoRef photo = requireFacePhoto(cardId, photoId);
-        CenteringMeasurer.Result result = new CenteringMeasurer(outline)
-                .measure(blobs.read(storage.photoBucket(), photo.storageKey()));
+        CenteringMeasurer.Result result;
+        try {
+            result = read(new CenteringMeasurer(outline), photo);
+        } catch (PhotoDecodes.Busy e) {
+            result = new CenteringMeasurer.Unmeasured("too many photos were being checked to measure this one");
+        }
         if (result instanceof CenteringMeasurer.Measured m) {
             double px = CenteringMeasurer.PX_PER_MM;
             return new SystemReading(m.left() / px, m.right() / px, m.top() / px, m.bottom() / px, null);
         }
         return new SystemReading(null, null, null, null, ((CenteringMeasurer.Unmeasured) result).reason());
+    }
+
+    /**
+     * Measures the stored photo once a decode turn comes up.
+     *
+     * @throws PhotoDecodes.Busy if none does in time
+     */
+    private CenteringMeasurer.Result read(CenteringMeasurer measurer, CardItems.PhotoRef photo) {
+        return decodes.withTurn(DECODE_WAIT, () -> measurer.measure(blobs.read(storage.photoBucket(), photo.storageKey())));
     }
 
     @Transactional

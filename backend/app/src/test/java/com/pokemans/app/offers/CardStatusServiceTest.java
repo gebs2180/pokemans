@@ -29,6 +29,9 @@ import org.junit.jupiter.api.Test;
 
 class CardStatusServiceTest {
 
+    /** Whether a pre-grade provider is enabled. */
+    private boolean automaticCheck = true;
+
     static final OfferPolicy POLICY = new OfferPolicy(ParameterSet.load("1.2.0"),
             new OffersProperties(Duration.ofDays(7), Duration.ofDays(14), new BigDecimal("5000"), true, new BigDecimal("0.10"), 90));
 
@@ -104,20 +107,21 @@ class CardStatusServiceTest {
     }
 
     /** An identified card with front and back photos and no assessment, as the status service sees it. */
-    private static CardStatus unassessed(boolean preGradeFailed) {
+    private CardStatus unassessed(boolean preGradeFailed) {
         return identified("no condition assessment", OfferRefusal.NOT_ASSESSED, "Its condition hasn't been assessed yet.", preGradeFailed);
     }
 
     /** An identified card with front and back photos, valued or not, and the offer flow's answer for it. */
-    private static CardStatus identified(String unvaluedReason, OfferRefusal refused, String refusal, boolean preGradeFailed) {
+    private CardStatus identified(String unvaluedReason, OfferRefusal refused, String refusal, boolean preGradeFailed) {
         return identified(unvaluedReason, refused, refusal, preGradeFailed, Instant.now());
     }
 
-    private static CardStatus identified(String unvaluedReason, OfferRefusal refused, String refusal, boolean preGradeFailed,
+    private CardStatus identified(String unvaluedReason, OfferRefusal refused, String refusal, boolean preGradeFailed,
                                          Instant photographed) {
         OfferService offers = mock(OfferService.class);
         CardItems cardItems = mock(CardItems.class);
         PreGradeFailures failures = mock(PreGradeFailures.class);
+        when(failures.automaticCheckEnabled()).thenReturn(automaticCheck);
         CardStatusService service = new CardStatusService(offers, mock(SaleListingRepository.class), mock(ListingEventRepository.class),
                 cardItems, mock(CardOfferVoidRepository.class), mock(Assessments.class), mock(Shipping.class), POLICY, failures,
                 mock(IdentifyWaits.class), mock(Catalog.class));
@@ -175,6 +179,15 @@ class CardStatusServiceTest {
     @Test
     void aCardStillWaitingForItsPreGradeKeepsTheUsualText() {
         assertThat(unassessed(false).nextStep()).startsWith("We're reviewing its condition from the photos.");
+    }
+
+    @Test
+    void withNoAutomaticCheckTheSellerIsToldWeCheckByHand() {
+        automaticCheck = false;
+        assertThat(unassessed(false).nextStep())
+                .isEqualTo("We check its condition by hand from the photos, usually within a day or two." + CardStatusService.OFFER_EMAIL);
+        // A card whose check did fail before it was switched off still says so.
+        assertThat(unassessed(true).nextStep()).startsWith("The automatic condition check didn't work for this card");
     }
 
     @Test

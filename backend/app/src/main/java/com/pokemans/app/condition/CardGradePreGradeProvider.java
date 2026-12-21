@@ -1,5 +1,6 @@
 package com.pokemans.app.condition;
 
+import com.pokemans.app.storage.PhotoDecodes;
 import java.net.http.HttpClient;
 import java.time.Clock;
 import java.time.Duration;
@@ -63,6 +64,10 @@ class CardGradePreGradeProvider implements PreGradeProvider {
     private static final ParameterizedTypeReference<Map<String, Object>> OBJECT = new ParameterizedTypeReference<>() {
     };
 
+    /** How long an oversized photo waits for its turn at being shrunk, and how long before the request tries again. */
+    private static final Duration DECODE_WAIT = Duration.ofSeconds(60);
+
+    private final PhotoDecodes decodes;
     private final RestClient http;
     private final String gradingCompany;
     private final Clock clock;
@@ -72,16 +77,17 @@ class CardGradePreGradeProvider implements PreGradeProvider {
     private volatile Instant outOfCreditsUntil = Instant.MIN;
 
     @Autowired
-    CardGradePreGradeProvider(ConditionProperties properties) {
-        this(properties, RestClient.builder().requestFactory(requestFactory(properties.cardgrade().timeout())), Clock.systemUTC());
+    CardGradePreGradeProvider(ConditionProperties properties, PhotoDecodes decodes) {
+        this(properties, decodes, RestClient.builder().requestFactory(requestFactory(properties.cardgrade().timeout())), Clock.systemUTC());
     }
 
     /** Package-private for tests: a builder bound to a mock server, and a clock. */
-    CardGradePreGradeProvider(ConditionProperties properties, RestClient.Builder builder, Clock clock) {
+    CardGradePreGradeProvider(ConditionProperties properties, PhotoDecodes decodes, RestClient.Builder builder, Clock clock) {
         ConditionProperties.CardGrade config = properties.cardgrade();
         if (config.apiKey() == null || config.apiKey().isBlank()) {
             throw new IllegalStateException("pokemans.condition.cardgrade.api-key must be set when CardGrade is enabled");
         }
+        this.decodes = decodes;
         this.http = builder
                 .baseUrl(config.baseUrl().toString())
                 .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + config.apiKey())
@@ -258,8 +264,8 @@ class CardGradePreGradeProvider implements PreGradeProvider {
                 number(results.get("corners")), number(results.get("edges")), number(results.get("surface")), details), grading);
     }
 
-    private static HttpEntity<ByteArrayResource> part(String name, Image image) {
-        Image sized = image.bytes().length <= MAX_IMAGE_BYTES ? image : ImageResizer.jpegUnder(image, MAX_IMAGE_BYTES);
+    private HttpEntity<ByteArrayResource> part(String name, Image image) {
+        Image sized = image.bytes().length <= MAX_IMAGE_BYTES ? image : shrink(image);
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.parseMediaType(sized.contentType()));
         String extension = sized.contentType().endsWith("png") ? ".png" : ".jpg";
@@ -270,6 +276,14 @@ class CardGradePreGradeProvider implements PreGradeProvider {
             }
         };
         return new HttpEntity<>(resource, headers);
+    }
+
+    private Image shrink(Image image) {
+        try {
+            return decodes.withTurn(DECODE_WAIT, () -> ImageResizer.jpegUnder(image, MAX_IMAGE_BYTES));
+        } catch (PhotoDecodes.Busy e) {
+            throw new Busy("No turn to shrink the photo came up", DECODE_WAIT);
+        }
     }
 
     @SuppressWarnings("unchecked")

@@ -2,7 +2,7 @@ package com.pokemans.app.intake;
 
 /** Why a photo has to be retaken. The capture UI shows {@link #message()}. */
 enum RetakeReason {
-    UNREADABLE("The file isn't a readable JPEG or PNG image."),
+    UNREADABLE("We can't read this file. Use an ordinary JPEG or PNG photo of 50 megapixels or less."),
     SIZE_MISMATCH("The upload didn't match the file size that was announced."),
     RESOLUTION_TOO_LOW("Too low resolution. Move closer or use the main camera."),
     CARD_NOT_FOUND("Couldn't see the whole card. Get all four corners in the frame with a little space around the card, "

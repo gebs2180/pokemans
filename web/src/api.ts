@@ -352,6 +352,8 @@ export type QueueItem = {
   orgName: string | null
   /** When its current wait began; the queue is oldest first. */
   waitingSince: string
+  /** Unassessed because its automatic pre-grade failed. */
+  preGradeFailed: boolean
 }
 
 export type CatalogHit = {

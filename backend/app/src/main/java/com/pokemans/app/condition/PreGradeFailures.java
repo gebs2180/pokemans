@@ -53,6 +53,20 @@ public class PreGradeFailures {
         return failedRequests(List.of(cardId)).containsKey(cardId);
     }
 
+    /** The cards among these that are unassessed because their pre-grade failed. */
+    @Transactional(readOnly = true)
+    public Set<UUID> failedAmong(Collection<UUID> cardIds) {
+        return Set.copyOf(failedRequests(cardIds).keySet());
+    }
+
+    /**
+     * Whether any pre-grade provider is enabled, so a new card may be assessed without a person. Our own centering
+     * measurement doesn't count: it only caps grades.
+     */
+    public boolean automaticCheckEnabled() {
+        return providers.stream().anyMatch(p -> !CenteringPreGradeProvider.NAME.equals(p.name()));
+    }
+
     /** Counts the failed cards among these, and says if CardGrade being out of credits is why. */
     @Transactional(readOnly = true)
     public Summary summary(Collection<UUID> cardIds) {
