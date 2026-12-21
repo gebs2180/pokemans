@@ -90,7 +90,7 @@ echo "restore-test: restored schema is at migration V${migrations}"
 
 sample="${RESTORE_TEST_PHOTO_SAMPLE:-5}"
 echo "restore-test: decrypting the newest ${sample} photos"
-rclone lsf -R --files-only --format tp "backups:${BACKUP_BUCKET}/photos-age" | sort -r | head -n "$sample" | cut -d';' -f2 > "$work/sample.txt"
+rclone lsf -R --files-only --format tp "backups:${BACKUP_BUCKET}/photos-age" | sort -r | awk -v n="$sample" 'NR <= n' | cut -d';' -f2 > "$work/sample.txt"
 [[ -s "$work/sample.txt" ]] || { echo "restore-test: no encrypted photos in photos-age/" >&2; failed=1; }
 while IFS= read -r key; do
   rclone copyto "backups:${BACKUP_BUCKET}/photos-age/${key}" "$work/photo.age"

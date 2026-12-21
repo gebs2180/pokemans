@@ -12,6 +12,10 @@ echo "== commit"
 git -C ~/pokemans log -1 --format='%h %ad %s' --date=iso
 echo "== services"
 $compose ps --format 'table {{.Service}}\t{{.Status}}'
+echo "== disk"
+df -h /
+used=$(df --output=pcent / | tail -n 1 | tr -dc '0-9')
+if (( used >= 85 )); then echo "WARNING: the disk is ${used}% full (docs/hosting.md, Disk space)"; fi
 echo "== health"
 curl -s -o /dev/null -w 'site %{http_code}\n' https://beta.rawmark.app/
 curl -s -w '\nhealth %{http_code}\n' https://beta.rawmark.app/actuator/health
