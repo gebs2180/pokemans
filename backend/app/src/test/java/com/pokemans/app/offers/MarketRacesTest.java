@@ -213,6 +213,7 @@ class MarketRacesTest {
         Posted card = market.posted(seller, "Arrived Mewtwo");
         Buyer buyer = market.buyer();
         api.postJson(TestMarket.accept(buyer, card), "", buyer.who()).andExpect(status().isOk());
+        market.shipped(seller, card.listingId());
         String received = "/api/orgs/" + buyer.orgId() + "/deals/" + card.listingId() + "/received";
         String price = TestApi.read(api.get("/api/orgs/" + buyer.orgId() + "/deals", buyer.who()), "$[0].offer.price");
         String body = RECEIVED.formatted(price);
@@ -345,6 +346,7 @@ class MarketRacesTest {
         waitsForTheLock(taken, () -> code(TestMarket.accept(buyer, taken), "", buyer), 200);
 
         String price = TestApi.read(api.get("/api/orgs/" + buyer.orgId() + "/deals", buyer.who()), "$[0].offer.price");
+        market.shipped(seller, taken.listingId());
         waitsForTheLock(taken, () -> code("/api/orgs/" + buyer.orgId() + "/deals/" + taken.listingId() + "/received",
                 RECEIVED.formatted(price), buyer), 201);
 

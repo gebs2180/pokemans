@@ -119,6 +119,24 @@ describe('AdminOffersPage', () => {
     expect(within(item).getByText(/can't get a new offer until you close this/)).toBeInTheDocument()
   })
 
+  it('records an arrival by hand for a labelled card the seller never marked as shipped', async () => {
+    const user = userEvent.setup()
+    const taken = listing({ id: 'l2', status: 'ACCEPTED', buyerOrgId: 'b1', buyer: { orgName: 'Card Shop', email: null }, label })
+    const posts = stub([
+      offer('o1', 'Held', { listing: taken }),
+      offer('o2', 'Unlabelled', { listing: { ...taken, id: 'l3', label: null } }),
+      offer('o3', 'Done', { listing: { ...taken, id: 'l4', outcome: 'RECEIVED' } }),
+    ])
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Record the arrival by hand' })) // only the first offers it
+    await user.click(screen.getByRole('radio', { name: 'Arrived as shown' }))
+    await user.type(screen.getByRole('textbox'), 'buyer sent a photo')
+    await user.click(screen.getByRole('button', { name: 'Record' }))
+    await user.click(screen.getByRole('button', { name: /confirm/i }))
+    await waitFor(() => expect(posts).toEqual([{ url: '/api/admin/deals/l2/received?buyerOrgId=b1', body: { note: 'buyer sent a photo' } }]))
+  })
+
   it('offers the undo that fits each state', async () => {
     stub([
       offer('o1', 'On the market', { listing: listing() }),

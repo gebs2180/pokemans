@@ -113,12 +113,13 @@ class EasyPostShippingProvider implements ShippingProvider {
     /**
      * The shipment an earlier try made under this reference, or null. A purchase whose answer was lost (a timeout, a
      * crash before we recorded it) is found here instead of paid for twice. EasyPost finds a shipment by id or reference;
-     * any refusal means none, but a failure to ask is thrown, since we then can't tell whether a label was bought.
+     * only its 404 means none. Any other answer, a refusal (401, 408, 429) included, is thrown, since we then can't tell
+     * whether a label was bought.
      */
     private Map<String, Object> shipmentBy(String reference) {
         try {
             return http.get().uri("/shipments/{reference}", reference).retrieve().body(OBJECT);
-        } catch (HttpClientErrorException e) {
+        } catch (HttpClientErrorException.NotFound e) {
             return null;
         }
     }

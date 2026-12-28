@@ -74,6 +74,7 @@ class DealOutcomesTest {
 
     private Deal arrived(String name) throws Exception {
         Deal deal = taken(name);
+        market.shipped(deal.seller(), deal.card().listingId());
         api.postJson("/api/orgs/" + deal.buyer().orgId() + "/deals/" + deal.card().listingId() + "/received", "{}", deal.buyer().who())
                 .andExpect(status().isCreated());
         return deal;

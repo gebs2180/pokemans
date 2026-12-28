@@ -115,16 +115,16 @@ class DealService {
 
     /**
      * The card arrived genuine and as shown, which starts the 7 days to pay. Once per deal, and only
-     * once a label was bought, since nothing can have shipped before.
+     * once the seller said it shipped.
      *
      * @param byAdmin the admin records it for the buyer, e.g. when the card shipped without our label;
      *                it then needs a note saying so
      */
     @Transactional
     void received(UUID buyerOrgId, UUID listingId, String note, boolean byAdmin) {
-        lockDeal(requireDeal(buyerOrgId, listingId));
+        SaleListing listing = lockDeal(requireDeal(buyerOrgId, listingId));
         requireNotCancelled(listingId);
-        requireShippable(listingId, note, byAdmin);
+        requireShipped(listing, note, byAdmin);
         recordOutcome(ListingEvent.received(listingId, buyerOrgId, currentUser.id(), adminNote(note, byAdmin)));
     }
 
@@ -156,29 +156,36 @@ class DealService {
 
     /**
      * The card goes back: not genuine, not the listed card, or not matching its photos. Once per deal,
-     * once it could have shipped. "Not genuine" accuses the seller, so it has to say why.
+     * once the seller said it shipped. "Not genuine" accuses the seller, so it has to say why.
      */
     @Transactional
     void returned(UUID buyerOrgId, UUID listingId, ListingEvent.DeclinedReason reason, String note, boolean byAdmin) {
-        lockDeal(requireDeal(buyerOrgId, listingId));
+        SaleListing listing = lockDeal(requireDeal(buyerOrgId, listingId));
         requireNotCancelled(listingId);
         if (reason == ListingEvent.DeclinedReason.NOT_GENUINE && blankToNull(note) == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Say in the note why you think the card isn't genuine.");
         }
-        requireShippable(listingId, note, byAdmin);
+        requireShipped(listing, note, byAdmin);
         recordOutcome(ListingEvent.returned(listingId, buyerOrgId, currentUser.id(), reason, adminNote(note, byAdmin)));
     }
 
-    /** Nothing ships before the label is bought; the admin may record it anyway, saying why. */
-    private void requireShippable(UUID listingId, String note, boolean byAdmin) {
+    /**
+     * Nothing arrives before its label is bought and the seller says it shipped. The admin may record it anyway,
+     * saying why: a card handed over without a label, or one that came without the seller tapping Shipped.
+     */
+    private void requireShipped(SaleListing listing, String note, boolean byAdmin) {
         if (byAdmin) {
             if (blankToNull(note) == null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Say in the note how the card was shipped, or why it's recorded by hand.");
             }
             return;
         }
-        if (shipping.label(listingId).isEmpty()) {
+        if (shipping.label(listing.getId()).isEmpty()) {
             throw conflict("There's no label for this card yet, so it can't have arrived. Record it once the label is bought and the card ships.");
+        }
+        Progress progress = progress(events.history(List.of(listing)).getOrDefault(listing.getId(), List.of()));
+        if (progress == null || progress.shippedAt() == null) {
+            throw conflict("The seller hasn't said this card shipped yet. If you already have it, contact us and we'll record it.");
         }
     }
 

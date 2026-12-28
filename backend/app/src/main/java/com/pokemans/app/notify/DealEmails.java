@@ -3,6 +3,7 @@ package com.pokemans.app.notify;
 import com.pokemans.app.notify.EmailOutbox.Template;
 import com.pokemans.app.offers.DealStepRecorded;
 import com.pokemans.app.offers.Deals;
+import com.pokemans.app.offers.Deals.Cancelled;
 import com.pokemans.app.offers.Deals.Deal;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -10,6 +11,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -20,8 +22,9 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Emails each side of a sale as it moves: the seller when a buyer takes the card, when it arrives and when the buyer
- * says they paid; the buyer when payment is due, and once more two days before the deadline. Queued just before the
+ * Emails each side of a sale as it moves: the seller when the label is ready (or that the card sold, if the label is
+ * late), when the card arrives, when the buyer says they paid and when it's sent back; the buyer when payment is due,
+ * and once more two days before the deadline; both when we cancel the deal. Queued just before the
  * step commits, in its transaction, so an email exists exactly when its step does; the worker sends it after commit.
  */
 @Component
@@ -30,9 +33,16 @@ class DealEmails {
     /** How long before the payment deadline the reminder goes. */
     static final Duration REMIND_BEFORE = Duration.ofDays(2);
 
+    /** How long the label gets before the seller is told the card sold without one. */
+    static final Duration LABEL_GRACE = Duration.ofMinutes(2);
+
     private static final Logger log = LoggerFactory.getLogger(DealEmails.class);
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.US).withZone(ZoneOffset.UTC);
     private static final String DEAL_FOOTER = "You're getting this because you're part of this sale on Rawmark. Emails about your own sales always go out.";
+
+    /** Rawmark never holds the money, so an undone deal moves none of it back. */
+    private static final String PAID_ALREADY = "A payment was already recorded on this deal. It went straight from the buyer to the seller, so "
+            + "nothing is sent back automatically. Contact us and we'll help sort it out.";
 
     private final Deals deals;
     private final Notifier notifier;
@@ -59,41 +69,80 @@ class DealEmails {
     void handle(DealStepRecorded event, Instant now) {
         switch (event.step()) {
             case TAKEN -> deals.deal(event.listingId()).ifPresent(d -> taken(d, now));
-            case ARRIVED -> deals.deal(event.listingId()).ifPresent(d -> arrived(d, now));
-            case PAID -> {
-                cancelReminder(event, "The buyer recorded paying", now);
-                deals.deal(event.listingId()).ifPresent(d -> paid(d, now));
+            case LABELLED -> {
+                cancelPending(event, Template.SALE_TAKEN, "The label was bought", now);
+                deals.deal(event.listingId()).ifPresent(d -> labelled(d, now));
             }
-            case PAYMENT_CONFIRMED -> cancelReminder(event, "The seller confirmed payment", now);
-            case RETURNED -> cancelReminder(event, "The card was returned", now);
-            case CANCELLED -> cancelReminder(event, "The deal was cancelled", now);
+            case ARRIVED -> {
+                cancelToShip(event, "The card arrived", now);
+                deals.deal(event.listingId()).ifPresent(d -> arrived(d, now));
+            }
+            case PAID -> {
+                cancelPending(event, Template.PAYMENT_REMINDER, "The buyer recorded paying", now);
+                // Once the seller has confirmed, there's nothing left to ask them.
+                deals.deal(event.listingId()).filter(d -> !d.confirmed()).ifPresent(d -> paid(d, now));
+            }
+            case PAYMENT_CONFIRMED -> cancelPending(event, Template.PAYMENT_REMINDER, "The seller confirmed payment", now);
+            case RETURNED -> {
+                cancelToShip(event, "The card was returned", now);
+                cancelPending(event, Template.PAYMENT_REMINDER, "The card was returned", now);
+                deals.deal(event.listingId()).ifPresent(d -> returned(d, now));
+            }
+            case CANCELLED -> {
+                cancelToShip(event, "The deal was cancelled", now);
+                cancelPending(event, Template.PAYMENT_REMINDER, "The deal was cancelled", now);
+                deals.cancelled(event.listingId()).ifPresent(c -> cancelled(c, now));
+            }
         }
     }
 
+    /** Goes only if the label isn't bought within the grace: buying it cancels this and sends {@link #labelled} instead. */
     private void taken(Deal d, Instant now) {
         String title = d.card().title();
         EmailContent content = EmailContent.of("Sold: " + title + " for " + money(d.price()),
                 List.of("A buyer took your " + title + " at " + money(d.price()) + ".",
-                        "Your prepaid, insured shipping label is on the card's page in Rawmark. Print it, pack the card in a "
-                                + "toploader inside a bubble mailer, and ship it within 3 days.",
+                        "Your shipping label isn't ready yet. Don't ship the card until the label shows on its page in Rawmark. "
+                                + "We'll email you when it does.",
                         "The buyer pays you directly within 7 days of the card arriving as shown."),
-                "Get your label", properties.link("/orgs/" + d.sellerOrgId() + "/cards/" + d.cardItemId()), DEAL_FOOTER);
-        notifier.queue(key(Template.SALE_TAKEN, d), Template.SALE_TAKEN, d.sellerUserId(), d.sellerOrgId(), d.listingId(), content, now, now);
+                "See the sale", sellerLink(d), DEAL_FOOTER);
+        notifier.queue(key(Template.SALE_TAKEN, d), Template.SALE_TAKEN, d.sellerUserId(), d.sellerOrgId(), d.listingId(), content,
+                now.plus(LABEL_GRACE), now);
+    }
+
+    private void labelled(Deal d, Instant now) {
+        String title = d.card().title();
+        EmailContent content = EmailContent.of("Sold, label ready: " + title + " for " + money(d.price()),
+                List.of("A buyer took your " + title + " at " + money(d.price()) + ".",
+                        "Your prepaid, insured shipping label is on the card's page in Rawmark. Print it, pack the card in a "
+                                + "toploader inside a bubble mailer, and ship it within 3 days. Then tap \"I've shipped it\" on that page, "
+                                + "so the buyer can record it arriving.",
+                        "The buyer pays you directly within 7 days of the card arriving as shown."),
+                "Get your label", sellerLink(d), DEAL_FOOTER);
+        notifier.queue(key(Template.LABEL_READY, d), Template.LABEL_READY, d.sellerUserId(), d.sellerOrgId(), d.listingId(), content, now, now);
     }
 
     private void arrived(Deal d, Instant now) {
         String title = d.card().title();
+        if (!d.owed()) { // the seller already said they got paid, so nothing is due
+            notifier.queue(key(Template.CARD_ARRIVED, d), Template.CARD_ARRIVED, d.sellerUserId(), d.sellerOrgId(), d.listingId(),
+                    EmailContent.of("Arrived: " + title,
+                            List.of("Your " + title + " arrived genuine and as shown.",
+                                    "You've already said you got paid, so there's nothing more to do."),
+                            "See the sale", sellerLink(d), DEAL_FOOTER),
+                    now, now);
+            return;
+        }
         String payBy = d.payBy() == null ? "within 7 days" : "by " + DAY.format(d.payBy());
         notifier.queue(key(Template.CARD_ARRIVED, d), Template.CARD_ARRIVED, d.sellerUserId(), d.sellerOrgId(), d.listingId(),
                 EmailContent.of("Arrived: " + title,
                         List.of("Your " + title + " arrived genuine and as shown.",
                                 "They owe you " + money(d.price()) + ", due " + payBy + " (UTC). We'll email you when they say they've paid."),
-                        "See the sale", properties.link("/orgs/" + d.sellerOrgId() + "/cards/" + d.cardItemId()), DEAL_FOOTER),
+                        "See the sale", sellerLink(d), DEAL_FOOTER),
                 now, now);
         String dealsLink = properties.link("/orgs/" + d.buyerOrgId() + "/deals");
         notifier.queue(key(Template.PAYMENT_DUE, d), Template.PAYMENT_DUE, d.buyerUserId(), d.buyerOrgId(), d.listingId(),
                 EmailContent.of("Payment due " + payBy + ": " + title,
-                        List.of("You recorded the " + title + " as arrived genuine and as shown.",
+                        List.of("Your " + title + " is recorded as arrived, genuine and as shown.",
                                 "Pay the seller " + money(d.price()) + " " + payBy + " (UTC), then record the payment in Rawmark."),
                         "Record payment", dealsLink, DEAL_FOOTER),
                 now, now);
@@ -116,15 +165,59 @@ class DealEmails {
                 EmailContent.of("Paid: " + title,
                         List.of("The buyer says they paid you " + money(amount) + " for the " + title + ".",
                                 "Once the money is in your account, confirm it on the card's page. If it isn't, say so there and we'll look into it."),
-                        "Confirm payment", properties.link("/orgs/" + d.sellerOrgId() + "/cards/" + d.cardItemId()), DEAL_FOOTER),
+                        "Confirm payment", sellerLink(d), DEAL_FOOTER),
                 now, now);
     }
 
-    private void cancelReminder(DealStepRecorded event, String reason, Instant now) {
-        outbox.cancelPending(event.listingId(), Template.PAYMENT_REMINDER, reason, now);
+    /** The reason in words, not the buyer's note: that's on the card's page. */
+    private void returned(Deal d, Instant now) {
+        String title = d.card().title();
+        List<String> text = new ArrayList<>(List.of(
+                "The buyer is sending your " + title + " back. They say " + d.returnReason() + ".",
+                "The card's page has what they wrote. Record it there once the card is back with you, or tell us there if you disagree."));
+        text.add(d.paid() ? PAID_ALREADY : "They don't owe you anything for it.");
+        notifier.queue(key(Template.CARD_RETURNED, d), Template.CARD_RETURNED, d.sellerUserId(), d.sellerOrgId(), d.listingId(),
+                EmailContent.of("Coming back: " + title, text, "See the sale", sellerLink(d), DEAL_FOOTER), now, now);
     }
 
-    /** One of each email per listing, ever. */
+    private void cancelled(Cancelled c, Instant now) {
+        Deal d = c.deal();
+        String title = d.card().title();
+        List<String> seller = new ArrayList<>(List.of("We cancelled the sale of your " + title + ". Why: " + c.reason(),
+                d.shipped() ? "You've said it shipped, so contact us about getting it back."
+                        : "Don't ship it, and don't use its label if you have one. If it's already on its way, contact us about getting it back."));
+        List<String> buyer = new ArrayList<>(List.of("We cancelled your deal for the " + title + ". Why: " + c.reason(),
+                d.shipped() ? "The seller said it shipped, so if it reaches you, contact us before doing anything with it."
+                        : "It shouldn't ship now. If it reaches you anyway, contact us."));
+        if (d.paid()) {
+            seller.add(PAID_ALREADY);
+            buyer.add(PAID_ALREADY);
+        } else {
+            seller.add("If the buyer already paid you, contact us about settling that.");
+            buyer.add("You don't owe anything for it. If you already paid the seller, contact us.");
+        }
+        String subject = "Sale cancelled: " + title;
+        notifier.queue(key(Template.DEAL_CANCELLED, d) + ":seller", Template.DEAL_CANCELLED, d.sellerUserId(), d.sellerOrgId(), d.listingId(),
+                EmailContent.of(subject, seller, "See the card", sellerLink(d), DEAL_FOOTER), now, now);
+        notifier.queue(key(Template.DEAL_CANCELLED, d) + ":buyer", Template.DEAL_CANCELLED, d.buyerUserId(), d.buyerOrgId(), d.listingId(),
+                EmailContent.of(subject, buyer, "See your deals", properties.link("/orgs/" + d.buyerOrgId() + "/deals"), DEAL_FOOTER), now, now);
+    }
+
+    private String sellerLink(Deal d) {
+        return properties.link("/orgs/" + d.sellerOrgId() + "/cards/" + d.cardItemId());
+    }
+
+    /** What tells the seller to ship, or that they soon can. */
+    private void cancelToShip(DealStepRecorded event, String reason, Instant now) {
+        cancelPending(event, Template.SALE_TAKEN, reason, now);
+        cancelPending(event, Template.LABEL_READY, reason, now);
+    }
+
+    private void cancelPending(DealStepRecorded event, Template template, String reason, Instant now) {
+        outbox.cancelPending(event.listingId(), template, reason, now);
+    }
+
+    /** One of each email per listing and recipient, ever. */
     private static String key(Template template, Deal d) {
         return template.name() + ":" + d.listingId();
     }
