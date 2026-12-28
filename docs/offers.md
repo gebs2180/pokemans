@@ -93,13 +93,16 @@ These defaults are the reviewing session's picks, not Zach's decisions yet.
 - **Re-pricing at post and accept (B3).** Posting an offer, and a buyer accepting one, both re-run the offer's own ladder against the card's current price table and sales rate.
   - "The offer's own ladder" means the stored grade probabilities and buyer margin.
   - The current parameter set is used, and the default grading cost.
-  - So only the market can move the price here: photo and condition changes have their own checks, which run first.
+  - First, the card must still pass everything a new quote on it would (the "No offer for" list above, by the same code), so an offer can't be posted or taken when a new one would be refused. The request is refused with that quote's reason and code.
+  - Second, a raw card's offer must rest on the card's current assessment. After a newer one, even with the same grade chances, the request is refused with the code `REASSESSED` and the seller needs a new offer. A verified graded card is priced at its grade, so this doesn't apply to it. Accepting and writing an assessment take the same card lock, so one waits for the other.
+  - A reassessment doesn't void the offer by itself: the offer and its listing still show until someone tries to post or accept.
+  - So only the market can move the re-run price.
   - If the price moved more than `pokemans.offers.reprice-threshold` either way, the request is refused with "The price has changed. Get a new offer." The threshold defaults to 10%. It is a property, not part of the parameter set, and exactly 10% still holds.
-  - The same refusal applies when the card can't be priced today.
+  - The same refusal applies when the offer can't be re-run because the card is now identified as another, or was graded since.
   - The refusal appends rows and never edits one. At post, it appends a `card_offer_void`. At accept, it appends a `VOIDED` listing event plus the offer void, so the card comes off the market.
   - The void rows commit although the request is refused.
-  - Their `voided_by` is the user whose request found the move: the seller or the buyer.
-  - From 2026-11-18 the offer void keeps both prices, `repriced_was` and `repriced_now` (null when the card couldn't be priced), so the direction of each move can be counted.
+  - Their `voided_by` is the user whose request found it: the seller or the buyer.
+  - From 2026-11-18 the offer void keeps both prices, `repriced_was` and `repriced_now` (null when the card couldn't be priced), so the direction of each move can be counted. The void's reason says why it was refused, since the price may not have moved.
   - The self-dealing and address refusals at accept come before the re-price, so a refused buyer doesn't take the card off the market.
   - A listing voided this way counts as `VOIDED` in the track record.
 

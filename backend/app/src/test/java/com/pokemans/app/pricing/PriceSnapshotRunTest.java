@@ -117,6 +117,41 @@ class PriceSnapshotRunTest {
         assertThat((String) run.get("errors")).contains(failing.toString()).contains("test failure for one card");
     }
 
+    /** A sale whose stored source record can't be read back, so reading the card's comps fails. */
+    private void unreadableSale(UUID card) {
+        jdbc.sql("""
+                        insert into sold_comp (id, source, external_sale_id, catalog_card_id, grading_company, grade, price, currency,
+                                               sold_on, listing_type, licence, retrieved_at, raw, created_at)
+                        values (gen_random_uuid(), 'MANUAL', gen_random_uuid()::text, :c, 'PSA', 10, 500, 'USD',
+                                :d, 'AUCTION', 'test', now(), '"not a record"'::jsonb, now())""")
+                .param("c", card).param("d", TODAY.minusDays(3)).update();
+    }
+
+    private void removeUnreadableSales() {
+        jdbc.sql("delete from sold_comp where jsonb_typeof(raw) = 'string'").update();
+    }
+
+    @Test
+    void aCardWhoseSalesCantBeReadLeavesTheOthersPricedAndCountsOnce() throws Exception {
+        UUID failing = pricedCard("Run Unreadable");
+        UUID fine = pricedCard("Run Readable");
+        unreadableSale(failing);
+        PriceSnapshotService.Result result;
+        try {
+            result = snapshots.snapshotAll(TODAY, false);
+        } finally {
+            removeUnreadableSales();
+        }
+
+        assertThat(result.snapshotSets()).containsKey(fine).doesNotContainKey(failing);
+        assertThat(result.skipped().get(failing)).singleElement().asString().startsWith("Failed");
+        assertThat(result.failed()).isEqualTo(1);
+        Map<String, Object> run = run(latestRun());
+        assertThat(run.get("status")).isEqualTo("COMPLETE");
+        assertThat(run.get("failed")).isEqualTo(1);
+        assertThat((String) run.get("errors")).containsOnlyOnce(failing.toString());
+    }
+
     @Test
     void anUnfinishedRunIsResumedAndSkipsTheCardsItHadDone() throws Exception {
         UUID done = pricedCard("Run Done");

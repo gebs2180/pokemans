@@ -233,7 +233,8 @@ public class CardItems {
 
     /**
      * Takes the card's row lock until the transaction ends: the lock photo confirms hold, so a caller
-     * that freezes the photos (posting it for sale) can't interleave with one. No access check.
+     * that freezes the photos (posting it for sale) can't interleave with one. Writing an assessment takes it too, so
+     * a sale can't either. No access check.
      */
     @Transactional
     public void lockForCapture(UUID cardId) {

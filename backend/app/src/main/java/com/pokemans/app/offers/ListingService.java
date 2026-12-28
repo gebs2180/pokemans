@@ -54,12 +54,12 @@ class ListingService {
     private final OfferService pricing;
 
     /**
-     * 409 because the offer's price no longer holds on today's prices. Thrown after the void row is saved, and
+     * 409 because the offer no longer stands ({@link OfferService#reprice}). Thrown after the void row is saved, and
      * the transaction commits it anyway ({@code noRollbackFor}): the offer stays withdrawn whatever the caller does.
      */
-    static final class PriceChanged extends ApiException {
-        PriceChanged() {
-            super(HttpStatus.CONFLICT, OfferRefusal.PRICE_CHANGED, OfferService.PRICE_CHANGED);
+    static final class OfferLapsed extends ApiException {
+        OfferLapsed(OfferService.Reprice reprice) {
+            super(HttpStatus.CONFLICT, reprice.refused(), reprice.refusal());
         }
     }
 
@@ -92,10 +92,10 @@ class ListingService {
 
     /**
      * Posts the offer to every buyer. The seller needs an address on file, since the label is bought
-     * the moment a buyer accepts. One open or taken listing per card at a time. An offer whose price has moved
-     * more than {@code pokemans.offers.reprice-threshold} on today's prices is voided (a new row) and refused.
+     * the moment a buyer accepts. One open or taken listing per card at a time. An offer that no longer
+     * stands ({@link OfferService#reprice}) is voided (a new row) and refused.
      */
-    @Transactional(noRollbackFor = PriceChanged.class)
+    @Transactional(noRollbackFor = OfferLapsed.class)
     SaleListing post(UUID orgId, UUID cardItemId, UUID offerId) {
         // Serialize posting per card, so two clicks can't open two listings.
         lock.lock(cardItemId);
@@ -138,11 +138,11 @@ class ListingService {
             }
             requireNotHeld(cardItemId);
         }
-        // Last, so the reasons above (photos changed, already posted) win over a moved price.
+        // Last, so the reasons above (photos changed, already posted) win over an offer that no longer stands.
         OfferService.Reprice reprice = pricing.reprice(offer);
-        if (reprice.moved()) {
-            voids.saveAndFlush(CardOfferVoid.repriced(offerId, OfferService.PRICE_CHANGED, currentUser.id(), reprice.was(), reprice.now()));
-            throw new PriceChanged();
+        if (reprice.refused() != null) {
+            voids.saveAndFlush(CardOfferVoid.repriced(offerId, reprice.refusal(), currentUser.id(), reprice.was(), reprice.now()));
+            throw new OfferLapsed(reprice);
         }
         return listings.save(new SaleListing(offerId, orgId, cardItemId, currentUser.id(), now, now.plus(properties.listingOpenFor())));
     }
@@ -195,12 +195,12 @@ class ListingService {
      * First come, first served: the first buyer to accept takes the card at the offer price, everyone
      * after gets 409. The buyer needs an address on file for the label. Accepting again is how a double
      * click or a retry after a lost answer looks, so the buyer who holds the card just gets it back. An offer
-     * whose price has moved more than {@code pokemans.offers.reprice-threshold} on today's prices comes off the
-     * market (a VOIDED listing event and an offer void, both new rows) and the buyer is refused.
+     * that no longer stands ({@link OfferService#reprice}) comes off the market (a VOIDED listing event
+     * and an offer void, both new rows) and the buyer is refused.
      *
      * @return the listing taken, for the label purchase that follows the commit
      */
-    @Transactional(noRollbackFor = PriceChanged.class)
+    @Transactional(noRollbackFor = OfferLapsed.class)
     SaleListing accept(UUID buyerOrgId, UUID listingId) {
         SaleListing listing = listings.findById(listingId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Listing not found"));
@@ -222,14 +222,16 @@ class ListingService {
             throw new ApiException(HttpStatus.CONFLICT, OfferRefusal.NO_BUYER_ADDRESS, "Add the address cards should ship to first.");
         }
         CardOffer offer = offers.findById(listing.getOfferId()).orElseThrow();
+        // The lock an assessment is written under, so one lands wholly before this check or wholly after the sale.
+        cardItems.lockForCapture(listing.getCardItemId());
         OfferService.Reprice reprice = pricing.reprice(offer);
-        if (reprice.moved()) {
-            close(ListingEvent.voided(listingId, currentUser.id(), OfferService.PRICE_CHANGED), "Another buyer took this card first.");
+        if (reprice.refused() != null) {
+            close(ListingEvent.voided(listingId, currentUser.id(), reprice.refusal()), "Another buyer took this card first.");
             if (voids.findByOfferId(offer.getId()).isEmpty()) {
-                voids.saveAndFlush(CardOfferVoid.repriced(offer.getId(), OfferService.PRICE_CHANGED, currentUser.id(),
+                voids.saveAndFlush(CardOfferVoid.repriced(offer.getId(), reprice.refusal(), currentUser.id(),
                         reprice.was(), reprice.now()));
             }
-            throw new PriceChanged();
+            throw new OfferLapsed(reprice);
         }
         close(ListingEvent.accepted(listingId, buyerOrgId, currentUser.id()), "Another buyer took this card first.");
         return listing;

@@ -3970,7 +3970,7 @@
             "type" : "string"
           },
           "refusalCode" : {
-            "enum" : [ "LOT", "NOT_IDENTIFIED", "NOT_ASSESSED", "PHOTOS_CHANGED", "PROVIDER_RETIRED", "NO_PRICE_TABLE", "UNPRICED", "DOUBTED", "THIN_SALES", "UNDER_MINIMUM", "OVER_MAXIMUM", "PRICE_CHANGED", "NO_BUYER_ADDRESS" ],
+            "enum" : [ "LOT", "NOT_IDENTIFIED", "NOT_ASSESSED", "PHOTOS_CHANGED", "PROVIDER_RETIRED", "NO_PRICE_TABLE", "UNPRICED", "DOUBTED", "THIN_SALES", "UNDER_MINIMUM", "OVER_MAXIMUM", "PRICE_CHANGED", "REASSESSED", "NO_BUYER_ADDRESS" ],
             "type" : "string"
           },
           "tenCap" : {

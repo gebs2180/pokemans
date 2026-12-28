@@ -41,7 +41,8 @@ class PricingRefresh {
     /**
      * Ingests, then snapshots, holding the pricing lock. Then pings the pricing healthcheck, when one is
      * set: success with the rows inserted, or fail when the run threw or an enabled source inserted
-     * nothing (a dead feed otherwise only shows as tables going stale), or when PokeTrace ran and a mapped
+     * nothing (a dead feed otherwise only shows as tables going stale), or a card
+     * failed to price with an error, or when PokeTrace ran and a mapped
      * card's pulls have stopped ({@link PokeTracePullGaps}). A busy skip sends nothing, so the
      * check's missed-ping alert covers it.
      *
@@ -91,6 +92,9 @@ class PricingRefresh {
         List<String> problems = new ArrayList<>();
         if (!empty.isEmpty()) {
             problems.add("no rows inserted from " + String.join(", ", empty));
+        }
+        if (result.failed() > 0) {
+            problems.add(result.failed() + " card(s) failed to price");
         }
         if (runs.stream().anyMatch(r -> PokeTraceSource.NAME.equals(r.getSource()))) {
             List<PokeTracePullGaps.Gap> gaps = pullGaps.gaps(Instant.now());

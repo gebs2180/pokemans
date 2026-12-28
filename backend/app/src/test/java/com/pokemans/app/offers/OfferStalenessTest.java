@@ -12,7 +12,10 @@ import com.pokemans.app.TestMarket.Buyer;
 import com.pokemans.app.TestMarket.Posted;
 import com.pokemans.app.TestMarket.Seller;
 import com.pokemans.app.TestcontainersConfiguration;
+import com.pokemans.app.identity.CurrentUser;
 import com.pokemans.app.identity.SecurityProperties;
+import com.pokemans.app.pricing.Prices;
+import com.pokemans.app.valuation.Valuations;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.UUID;
@@ -47,6 +50,21 @@ class OfferStalenessTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private Valuations valuations;
+
+    @Autowired
+    private Prices prices;
+
+    @Autowired
+    private CardOfferRepository offers;
+
+    @Autowired
+    private OffersProperties properties;
+
+    @Autowired
+    private CurrentUser currentUser;
 
     private TestApi api;
     private TestMarket market;
@@ -237,5 +255,91 @@ class OfferStalenessTest {
         api.get(sale(seller, card), seller.who())
                 .andExpect(jsonPath("$.listing.status").value("OPEN"))
                 .andExpect(jsonPath("$.offer.voided").value(nullValue()));
+    }
+
+    // An offer rests on the assessment it was made with
+
+    /** A new assessment with the very grade chances the offer was made with: it still replaces the one the offer rests on. */
+    private void reassess(Seller seller, Posted card) throws Exception {
+        api.postJson("/api/admin/orgs/" + seller.orgId() + "/cards/" + card.cardId() + "/assessments",
+                "{\"distribution\":{\"9\":0.5,\"10\":0.5},\"confidence\":\"A\",\"reason\":\"looked again\"}", api.admin())
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void anOfferMadeBeforeANewAssessmentCantBePosted() throws Exception {
+        Seller seller = market.seller();
+        Posted card = market.offered(seller, "Reassessed Leafeon");
+
+        reassess(seller, card);
+
+        api.postJson(listings(seller, card), "{\"offerId\":\"" + card.offerId() + "\"}", seller.who())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(OfferService.REASSESSED))
+                .andExpect(jsonPath("$.code").value("REASSESSED"));
+        api.get(sale(seller, card), seller.who())
+                .andExpect(jsonPath("$.listing").value(nullValue()))
+                .andExpect(jsonPath("$.offer.voided.reason").value(OfferService.REASSESSED));
+
+        String fresh = TestApi.read(api.postJson("/api/orgs/" + seller.orgId() + "/cards/" + card.cardId() + "/offers", "", seller.who())
+                .andExpect(status().isCreated()), "$.id");
+        api.postJson(listings(seller, card), "{\"offerId\":\"" + fresh + "\"}", seller.who()).andExpect(status().isCreated());
+    }
+
+    @Test
+    void aListingFromBeforeANewAssessmentCantBeTakenAndComesOffTheMarket() throws Exception {
+        Seller seller = market.seller();
+        Posted card = market.posted(seller, "Reassessed Glaceon");
+        Buyer buyer = market.buyer();
+
+        reassess(seller, card);
+
+        api.postJson(TestMarket.accept(buyer, card), "", buyer.who())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(OfferService.REASSESSED))
+                .andExpect(jsonPath("$.code").value("REASSESSED"));
+        api.get(sale(seller, card), seller.who())
+                .andExpect(jsonPath("$.listing.status").value("VOIDED"))
+                .andExpect(jsonPath("$.offer.voided.reason").value(OfferService.REASSESSED));
+    }
+
+    // Post and accept refuse what a new quote refuses
+
+    @Test
+    void aCardWhoseSalesWentThinCantBeTaken() throws Exception {
+        Seller seller = market.seller();
+        AtomicReference<String> catalog = new AtomicReference<>();
+        Posted card = market.posted(seller, "Thinned Sylveon", catalog::set);
+        Buyer buyer = market.buyer();
+
+        // One sale left at each grade.
+        jdbc.update("delete from sold_comp where catalog_card_id = ?::uuid and sold_on < ?", catalog.get(), TODAY.minusDays(2));
+        api.postJson("/api/admin/catalog-cards/" + catalog.get() + "/prices/refresh", "", api.admin()).andExpect(status().isOk());
+
+        api.postJson(TestMarket.accept(buyer, card), "", buyer.who())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("THIN_SALES"));
+        api.get(sale(seller, card), seller.who()).andExpect(jsonPath("$.listing.status").value("VOIDED"));
+        // A new quote says the same.
+        api.postJson("/api/orgs/" + seller.orgId() + "/cards/" + card.cardId() + "/offers", "", seller.who())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("THIN_SALES"));
+    }
+
+    @Test
+    void anOfferOverTheMaximumNoLongerStandsEvenWhenItsPriceHeld() throws Exception {
+        Posted card = market.offered(market.seller(), "Capped Flareon");
+        CardOffer offer = offers.findById(UUID.fromString(card.offerId())).orElseThrow();
+        org.assertj.core.api.Assertions.assertThat(service(offer.getPrice()).reprice(offer).refused()).isNull();
+
+        OfferService.Reprice over = service(offer.getPrice().subtract(java.math.BigDecimal.ONE)).reprice(offer);
+        org.assertj.core.api.Assertions.assertThat(over.now()).isEqualByComparingTo(over.was());
+        org.assertj.core.api.Assertions.assertThat(over.refused()).isEqualTo(OfferRefusal.OVER_MAXIMUM);
+    }
+
+    /** The offer service with another maximum price. */
+    private OfferService service(java.math.BigDecimal maxPrice) {
+        return new OfferService(valuations, prices, offers, new OffersProperties(properties.offerValidFor(), properties.listingOpenFor(),
+                maxPrice, properties.showSoldPrices(), properties.repriceThreshold(), properties.rawSalesDays()), currentUser);
     }
 }
