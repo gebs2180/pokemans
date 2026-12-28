@@ -275,7 +275,7 @@ describe('OfferPanel', () => {
     )
     render(<OfferPanel orgId="org1" cardId="card1" />)
 
-    expect(await screen.findByText(/We cancelled the sale on .*: buyer closed\. Don't ship the card/)).toBeInTheDocument()
+    expect(await screen.findByText(/We cancelled the sale on .*: buyer closed\. Don't ship the card.*If the buyer already paid you, contact us/s)).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Print your prepaid label' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Get a new offer' })).toBeInTheDocument()
   })
@@ -386,6 +386,14 @@ describe('OfferPanel after the sale', () => {
     await user.click(screen.getByRole('button', { name: "The card's back with me" }))
     await user.click(screen.getByRole('button', { name: "Confirm: it's back" }))
     await waitFor(() => expect(posts).toEqual([{ url: '/api/orgs/org1/listings/l1/card-back', body: undefined }]))
+  })
+
+  it("doesn't say a returned card won't be paid for when the seller already got paid", async () => {
+    stubApi([sold({ stage: 'RETURNED', confirmedAt: '2026-10-23T10:00:00Z' }, { outcome: returned })], address)
+    render(<OfferPanel orgId="org1" cardId="card1" />)
+
+    expect(await screen.findByText(/You said you got paid.*contact us about settling that/)).toBeInTheDocument()
+    expect(screen.queryByText(/they don't pay for it/)).not.toBeInTheDocument()
   })
 
   it('lets the seller disagree with a return, and needs to hear why', async () => {
@@ -926,9 +934,35 @@ describe('DealsPage', () => {
     expect(await screen.findByText('Seller ships by Oct 23')).toBeInTheDocument()
     expect(screen.queryByText(/Ship it/)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'It arrived' })).not.toBeInTheDocument()
+    // Holding a card the seller never marked as shipped: the way forward is us.
+    expect(screen.getByText(/Already have it\? Contact us and we'll record it for you/)).toBeInTheDocument()
     cleanup()
     renderDeals([{ ...deal, label: labelled, progress: { ...waiting, stage: 'SHIPPED', shippedAt: '2026-10-21T10:00:00Z' } }])
     expect(await screen.findByRole('button', { name: 'It arrived' })).toBeInTheDocument()
+  })
+
+  it('asks for no payment once the seller has confirmed it, before or after the card arrives', async () => {
+    const confirmed: DealProgress = { ...waiting, stage: 'PAID', shippedAt: '2026-10-21T10:00:00Z', confirmedAt: '2026-10-22T10:00:00Z' }
+    const payTo = { method: 'VENMO' as const, handle: '@sam' }
+    renderDeals([{ ...deal, label: labelled, payTo, progress: confirmed }])
+    expect(await screen.findByText(/you owe nothing more/)).toBeInTheDocument()
+    expect(screen.queryByText(/Pay them/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'It arrived' })).toBeInTheDocument()
+    cleanup()
+
+    const received = { type: 'RECEIVED' as const, pricePaid: null, returnedReason: null, inspectedGrade: null, note: null, recordedAt: '2026-10-24T10:00:00Z' }
+    renderDeals([{ ...deal, label: labelled, payTo, outcome: received, progress: { ...confirmed, arrivedAt: received.recordedAt, payBy: '2026-10-31T10:00:00Z' } }])
+    expect(await screen.findByText('The seller confirmed they got paid.')).toBeInTheDocument()
+    expect(screen.queryByText(/^Pay /)).not.toBeInTheDocument()
+    expect(screen.queryByText("Once you've paid")).not.toBeInTheDocument()
+    // The price they paid still counts for the track record, so they can record it, but needn't.
+    expect(screen.getByText('Record what you paid (optional)')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Record the price' })).toBeInTheDocument()
+    cleanup()
+
+    renderDeals([{ ...deal, label: labelled, outcome: { ...received, type: 'RETURNED', returnedReason: 'NOT_GENUINE' }, progress: { ...confirmed, stage: 'RETURNED' } }])
+    expect(await screen.findByText(/contact us about getting it back/)).toBeInTheDocument()
+    expect(screen.queryByText(/You don't pay for it/)).not.toBeInTheDocument()
   })
 
   const progress: DealProgress = {
@@ -1041,7 +1075,7 @@ describe('DealsPage', () => {
       </MemoryRouter>,
     )
 
-    expect(await screen.findByText(/We cancelled this deal on .*: seller sold it elsewhere\. You don't pay for it/)).toBeInTheDocument()
+    expect(await screen.findByText(/We cancelled this deal on .*: seller sold it elsewhere\. You don't owe anything for it, .* If you already paid the seller, contact us/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Record' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Try the label again' })).not.toBeInTheDocument()
   })

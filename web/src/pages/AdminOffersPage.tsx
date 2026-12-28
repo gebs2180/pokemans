@@ -4,6 +4,7 @@ import { apiPath, money, RETURN_REASON, useApi, type AdminListing, type AdminOff
 import { useLoad } from '../useLoad'
 import { Loading } from '../ui'
 import { message } from '../format'
+import { ArrivalForm } from './MarketPage'
 
 const STATUS: Record<AdminListing['status'], string> = {
   OPEN: 'On the market',
@@ -140,6 +141,22 @@ function NeedsAttention({ items, onDone }: { items: DealAttention[]; onDone: () 
 }
 
 /**
+ * Records a labelled card's arrival or return for its buyer, who can't until the seller says it shipped.
+ * Deals with no label yet have the same on the labels page.
+ */
+function RecordByHand({ listingId, buyerOrgId, onDone }: { listingId: string; buyerOrgId: string; onDone: () => void }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button className="link" onClick={() => setOpen(!open)} aria-expanded={open}>
+        Record the arrival by hand
+      </button>
+      {open && <ArrivalForm path={apiPath`/api/admin/deals/${listingId}?buyerOrgId=${buyerOrgId}`} noteRequired onSaved={onDone} />}
+    </>
+  )
+}
+
+/**
  * Admin: the newest offers and what became of them, with the undo (2026-10-21). Nothing is edited:
  * voiding an offer, cancelling a deal and refunding a label each add a row with who, when and why.
  */
@@ -168,7 +185,7 @@ export function AdminOffersPage() {
       <h2>Newest offers</h2>
       <p className="muted">
         The newest 200 offers. Void an offer to take it off the market; cancel a deal a buyer took, before it arrives, to free the card for a
-        new offer; then mark its label to be refunded.
+        new offer; then mark its label to be refunded. If a buyer has a card its seller never marked as shipped, record the arrival by hand.
       </p>
       {error && <p className="error" role="alert">{error}</p>}
       {!data && !error && <Loading />}
@@ -216,6 +233,7 @@ export function AdminOffersPage() {
               {canCancel && <UndoAction label="Cancel deal" path={apiPath`/api/admin/deals/${l.id}/cancel`} onDone={reload} />}
               {canRefund && <UndoAction label="Refund label" path={apiPath`/api/admin/deals/${l.id}/label/refund`} onDone={reload} />}
             </p>
+            {canCancel && l.label && l.buyerOrgId && <RecordByHand listingId={l.id} buyerOrgId={l.buyerOrgId} onDone={reload} />}
           </section>
         )
       })}

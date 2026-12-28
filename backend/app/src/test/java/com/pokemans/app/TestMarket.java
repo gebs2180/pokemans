@@ -128,6 +128,11 @@ public class TestMarket {
         return new Posted(offered.cardId(), offered.offerId(), listingId);
     }
 
+    /** The seller says it shipped, which the buyer's own arrival or return waits for. Needs a label. */
+    public void shipped(Seller seller, String listingId) throws Exception {
+        api.postJson("/api/orgs/" + seller.orgId() + "/listings/" + listingId + "/shipped", "", seller.who()).andExpect(status().isOk());
+    }
+
     public static String accept(Buyer buyer, Posted posted) {
         return "/api/orgs/" + buyer.orgId() + "/market/" + posted.listingId() + "/accept";
     }

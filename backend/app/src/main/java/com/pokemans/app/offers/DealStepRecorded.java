@@ -14,11 +14,11 @@ import java.util.UUID;
 public record DealStepRecorded(UUID listingId, Step step, Instant at) {
 
     /**
-     * TAKEN: a buyer accepted. ARRIVED: the card arrived genuine and as shown. PAID: the buyer says they
+     * TAKEN: a buyer accepted. LABELLED: its label was bought, so the seller can ship. ARRIVED: the card arrived genuine and as shown. PAID: the buyer says they
      * paid. PAYMENT_CONFIRMED: the seller says they got paid. RETURNED: sent back. CANCELLED: the admin
      * undid the deal.
      */
-    public enum Step { TAKEN, ARRIVED, PAID, PAYMENT_CONFIRMED, RETURNED, CANCELLED }
+    public enum Step { TAKEN, LABELLED, ARRIVED, PAID, PAYMENT_CONFIRMED, RETURNED, CANCELLED }
 
     /** The step a listing event type is, or null for one other modules don't hear about. */
     static Step step(ListingEvent.Type type) {

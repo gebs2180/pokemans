@@ -138,8 +138,13 @@ class EmailOutboxTest {
             assertThat((String) r.get("text_body")).contains("https://beta.rawmark.app/orgs/" + deal.seller().orgId() + "/cards/" + deal.card().cardId());
         });
 
+        // No label yet: it waits a little for one, then tells the seller not to ship.
         sender.sendDue(Instant.now());
-        sender.sendDue(Instant.now());
+        assertThat(RESEND.requestsTo(deal.sellerEmail())).isEmpty();
+        assertThat((String) row(deal.card().listingId(), Template.SALE_TAKEN).get("text_body")).contains("Don't ship the card until the label shows");
+        Instant later = Instant.now().plus(DealEmails.LABEL_GRACE).plusSeconds(1);
+        sender.sendDue(later);
+        sender.sendDue(later);
 
         List<FakeResend.Request> sent = RESEND.requestsTo(deal.sellerEmail());
         assertThat(sent).hasSize(1);

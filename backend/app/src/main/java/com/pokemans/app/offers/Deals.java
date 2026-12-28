@@ -25,9 +25,22 @@ public class Deals {
      * @param arrivedAt    when it arrived genuine and as shown, or null
      * @param payBy        when payment is due, or null before arrival
      * @param owed         arrived, not paid, not returned, not cancelled: the buyer still has to pay
+     * @param shipped      the seller said it shipped
+     * @param confirmed    the seller said they got paid, which can come before the arrival is recorded
+     * @param returnReason why the buyer sent it back, to follow "the buyer says", or null
      */
     public record Deal(UUID listingId, UUID cardItemId, Card card, BigDecimal price, UUID sellerOrgId, UUID sellerUserId,
-                       UUID buyerOrgId, UUID buyerUserId, Instant arrivedAt, Instant payBy, BigDecimal pricePaid, boolean owed) {
+                       UUID buyerOrgId, UUID buyerUserId, Instant arrivedAt, Instant payBy, BigDecimal pricePaid, boolean owed,
+                       boolean shipped, boolean confirmed, String returnReason) {
+
+        /** Either side said money changed hands. */
+        public boolean paid() {
+            return pricePaid != null || confirmed;
+        }
+    }
+
+    /** A deal we undid, as it stood just before, and why, in words written for both sides. */
+    public record Cancelled(Deal deal, String reason) {
     }
 
     /** A card as a buyer is shown it, without the seller's own label. */
@@ -63,21 +76,48 @@ public class Deals {
     /** The deal on a listing, or empty with no buyer yet, or once cancelled. */
     @Transactional(readOnly = true)
     public Optional<Deal> deal(UUID listingId) {
-        Optional<SaleListing> found = listings.findById(listingId);
-        if (found.isEmpty()) {
+        return listings.findById(listingId).flatMap(l -> deal(l, history(l)));
+    }
+
+    /** The deal we cancelled on a listing, or empty when we didn't. */
+    @Transactional(readOnly = true)
+    public Optional<Cancelled> cancelled(UUID listingId) {
+        Optional<SaleListing> listing = listings.findById(listingId);
+        if (listing.isEmpty()) {
             return Optional.empty();
         }
-        SaleListing listing = found.get();
-        List<ListingEvent> history = events.history(List.of(listing)).getOrDefault(listingId, List.of());
+        List<ListingEvent> history = history(listing.get());
+        List<ListingEvent> before = history.stream().filter(e -> e.getType() != ListingEvent.Type.CANCELLED).toList();
+        return history.stream().filter(e -> e.getType() == ListingEvent.Type.CANCELLED).findFirst()
+                .flatMap(e -> deal(listing.get(), before).map(d -> new Cancelled(d, e.getNote())));
+    }
+
+    private List<ListingEvent> history(SaleListing listing) {
+        return events.history(List.of(listing)).getOrDefault(listing.getId(), List.of());
+    }
+
+    private Optional<Deal> deal(SaleListing listing, List<ListingEvent> history) {
         Progress progress = ListingStateMachine.progress(history);
         if (progress == null) {
             return Optional.empty();
         }
         ListingEvent accepted = history.stream().filter(e -> e.getType() == ListingEvent.Type.ACCEPTED).findFirst().orElseThrow();
         CardOffer offer = offers.findById(listing.getOfferId()).orElseThrow();
-        return Optional.of(new Deal(listingId, listing.getCardItemId(), card(offer), offer.getPrice(), listing.getOrgId(),
+        String returnReason = history.stream().filter(e -> e.getType() == ListingEvent.Type.RETURNED).findFirst()
+                .map(e -> because(e.getDeclinedReason())).orElse(null);
+        return Optional.of(new Deal(listing.getId(), listing.getCardItemId(), card(offer), offer.getPrice(), listing.getOrgId(),
                 listing.getListedBy(), accepted.getActorOrgId(), accepted.getActorUserId(), progress.arrivedAt(), progress.payBy(),
-                progress.pricePaid(), progress.stage() == DealStage.ARRIVED));
+                progress.pricePaid(), progress.stage() == DealStage.ARRIVED,
+                progress.shippedAt() != null, progress.confirmedAt() != null, returnReason));
+    }
+
+    private static String because(ListingEvent.DeclinedReason reason) {
+        return switch (reason) {
+            case NOT_GENUINE -> "it isn't genuine";
+            case NOT_THE_LISTED_CARD -> "it isn't the card you listed";
+            case DOES_NOT_MATCH_PHOTOS -> "it doesn't match its photos";
+            case null -> "it isn't as shown";
+        };
     }
 
     /** Open listings posted after {@code since}, oldest first. */
