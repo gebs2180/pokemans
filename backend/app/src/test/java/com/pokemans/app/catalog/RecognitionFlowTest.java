@@ -55,7 +55,7 @@ class RecognitionFlowTest {
             if (calls.incrementAndGet() == 1 || failNext.getAndSet(false)) {
                 throw new IllegalStateException("overloaded");
             }
-            return new Reading("Metagross δ", "11", 113, "en", false, Variant.HOLO, 2005, "glare over the name", null, "fake-1", Map.of("ok", true));
+            return new Reading("Metagross δ", "11", 113, "en", false, Variant.HOLO, 2005, null, "glare over the name", "fake-1", Map.of("ok", true));
         }
     }
 
