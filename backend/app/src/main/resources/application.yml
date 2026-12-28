@@ -74,7 +74,7 @@ pokemans:
     # Local dev: create the versioned photo bucket on startup. Turn off in production.
     auto-create-buckets: ${STORAGE_AUTO_CREATE_BUCKETS:true}
   intake:
-    # Collections one org may have. A default to confirm.
+    # Collections one org may have. Confirmed for the beta (Zach, 2026-12-28).
     max-collections-per-org: 200
   quality:
     min-short-side-px: 1200
@@ -164,7 +164,7 @@ pokemans:
     # near-mint sale of this many days is flagged to the admin and the seller, never refused (Zach, 2026-11-18).
     raw-sales-days: 90
     limit:
-      # Offers one org may get in 24 hours. A default to confirm.
+      # Offers one org may get in 24 hours. Confirmed for the beta (Zach, 2026-12-28).
       per-org-per-day: 500
   shipping:
     # Prepaid, insured labels for taken cards, bought on our account and billed to buyers monthly

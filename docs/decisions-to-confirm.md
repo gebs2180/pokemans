@@ -40,8 +40,8 @@ single sitting.
 | 18 | `pokemans.pricing.poketrace.pull-gap-days` | 2 | Ops alert | Keep 2 |
 | 19 | Retention periods | 90 / 365 / 30 days | Privacy | Keep |
 | 20 | Other graders' centering rows marked "unsure" | as listed | Display only | Keep, with the visible footnote |
-| 21 | `pokemans.intake.max-collections-per-org` | 200 | Abuse limit | Keep 200 |
-| 22 | `pokemans.offers.limit.per-org-per-day` | 500 in 24 hours | Abuse limit | Keep 500 |
+| 21 | `pokemans.intake.max-collections-per-org` | 200 | Abuse limit | Confirmed for the beta (Zach, 2026-12-28) |
+| 22 | `pokemans.offers.limit.per-org-per-day` | 500 in 24 hours | Abuse limit | Confirmed for the beta (Zach, 2026-12-28) |
 
 ---
 
@@ -587,7 +587,7 @@ group by 1 order by 1;
   message us.
 - **Recommendation:** keep 200, far above what a collector keeps by hand.
 
-**Zach's decision:** ___
+**Zach's decision:** confirmed for the beta (Zach, 2026-12-28)
 
 ### 22. `pokemans.offers.limit.per-org-per-day`
 
@@ -597,4 +597,4 @@ group by 1 order by 1;
 - **Recommendation:** keep 500: an offer stands for a week, so even a collection of several hundred cards can be
   priced again in one day.
 
-**Zach's decision:** ___
+**Zach's decision:** confirmed for the beta (Zach, 2026-12-28)
