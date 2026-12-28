@@ -1,5 +1,6 @@
 package com.pokemans.app.catalog;
 
+import com.pokemans.app.identity.CurrentUser;
 import com.pokemans.app.intake.CardItems;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -23,7 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Catalog search and card identification. Search and identifying are admin work (the reviewer);
- * members of the card's org can read its identification.
+ * members of the card's org can read its identification, without the reader's own errors and notes or the reviewer's.
  */
 @RestController
 @EnableConfigurationProperties(CatalogProperties.class)
@@ -50,6 +51,7 @@ class CatalogController {
                            AuthenticityRisk authenticityRisk, String imageUrl) {
     }
 
+    /** {@code note} and {@code createdBy} are the reviewer's: null for members. */
     record IdentificationView(UUID id, CardIdentification.Source source, CardIdentification.Status status,
                               CatalogCardView card, String note, UUID createdBy, Instant createdAt) {
     }
@@ -76,11 +78,16 @@ class CatalogController {
                         String description, UUID readingId, UUID suggestionId, UUID proposedBy, Instant createdAt) {
     }
 
+    /**
+     * @param reader null for members, as is {@code notes}
+     * @param error  the reader's last error for the admin; for members a plain sentence, and only once the reading failed
+     */
     record ReadingView(UUID id, String reader, CardReading.Status status, String name, String number, Integer setTotal,
                        String language, Boolean firstEditionStamp, Variant finish, Integer copyrightYear, String notes,
                        String error, Instant createdAt) {
     }
 
+    /** @param note null for members */
     record SuggestionView(UUID id, CatalogCardView card, BigDecimal confidence, String note) {
     }
 
@@ -90,17 +97,21 @@ class CatalogController {
                             List<Variant> variants, List<String> stamps, boolean promo, String imageUrl) {
     }
 
+    static final String READING_FAILED = "We couldn't read this card from its photos.";
+
     private final IdentificationService identification;
     private final RecognitionService recognition;
     private final CardItems cardItems;
     private final CardPicker picker;
+    private final CurrentUser currentUser;
 
     CatalogController(IdentificationService identification, RecognitionService recognition, CardItems cardItems,
-                      CardPicker picker) {
+                      CardPicker picker, CurrentUser currentUser) {
         this.identification = identification;
         this.recognition = recognition;
         this.cardItems = cardItems;
         this.picker = picker;
+        this.currentUser = currentUser;
     }
 
     @GetMapping("/api/admin/catalog/search")
@@ -145,17 +156,18 @@ class CatalogController {
     }
 
     private CardIdentificationView view(UUID cardId) {
+        boolean admin = currentUser.isAdmin();
         List<IdentificationView> history = identification.history(cardId).stream()
                 .filter(i -> i.getStatus() == CardIdentification.Status.CONFIRMED)
-                .map(this::view).toList();
+                .map(i -> view(i, admin)).toList();
         IdentificationView current = history.isEmpty() ? null : history.getFirst();
         CardReading reading = recognition.latestReading(cardId).orElse(null);
         List<SuggestionView> suggestions = reading == null ? List.of() : recognition.suggestions(reading.getId()).stream()
                 .map(s -> new SuggestionView(s.getId(), view(identification.catalogCard(s.getCatalogCardId()).orElseThrow()),
-                        s.getConfidence(), s.getNote()))
+                        s.getConfidence(), admin ? s.getNote() : null))
                 .toList();
         return new CardIdentificationView(cardId, current, history, recognition.enabled(),
-                reading == null ? null : view(reading), suggestions, picker.latest(cardId).map(CatalogController::view).orElse(null));
+                reading == null ? null : view(reading, admin), suggestions, picker.latest(cardId).map(CatalogController::view).orElse(null));
     }
 
     static ProposalView view(IdentityProposal p) {
@@ -165,16 +177,18 @@ class CatalogController {
                 p.getProposedBy(), p.getCreatedAt());
     }
 
-    private IdentificationView view(CardIdentification i) {
+    private IdentificationView view(CardIdentification i, boolean admin) {
         CatalogCard c = identification.catalogCard(i.getCatalogCardId()).orElseThrow();
-        return new IdentificationView(i.getId(), i.getSource(), i.getStatus(), view(c), i.getNote(), i.getCreatedBy(), i.getCreatedAt());
+        return new IdentificationView(i.getId(), i.getSource(), i.getStatus(), view(c),
+                admin ? i.getNote() : null, admin ? i.getCreatedBy() : null, i.getCreatedAt());
     }
 
-    private static ReadingView view(CardReading r) {
+    private static ReadingView view(CardReading r, boolean admin) {
+        String error = admin ? r.getLastError() : r.getStatus() == CardReading.Status.FAILED ? READING_FAILED : null;
         CardReader.Reading read = r.reading();
-        return new ReadingView(r.getId(), r.getReader(), r.getStatus(), read.name(), read.number(), read.setTotal(),
-                read.language(), read.firstEditionStamp(), read.finish(), read.copyrightYear(), read.notes(), r.getLastError(),
-                r.getCreatedAt());
+        return new ReadingView(r.getId(), admin ? r.getReader() : null, r.getStatus(), read.name(), read.number(), read.setTotal(),
+                read.language(), read.firstEditionStamp(), read.finish(), read.copyrightYear(),
+                admin ? read.notes() : null, error, r.getCreatedAt());
     }
 
     static CatalogCardView view(CatalogCard c) {

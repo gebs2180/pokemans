@@ -15,7 +15,8 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * One login buys and sells (Zach, 2026-11-22). A person with a seller account turns buying on from the same login:
  * they accept the buyer terms and add a ship-to address, which opens a buyer org they own, and buying waits on the
- * admin's approval until shipping labels are paid at accept. Who asked, who answered and when is kept.
+ * admin's approval until shipping labels are paid at accept. Who asked, who answered and when is kept. A login declined
+ * as a seller can't ask, unless it also belongs to an org in good standing.
  *
  * <p>Buying gets its own org rather than a role on the seller's org because everything a buyer does is keyed by the
  * buyer org: its ship-to address (one per org, where a seller's row holds the ship-from address and payment handle),
@@ -58,6 +59,8 @@ public class Buying {
     public record Decided(UUID requestId, UUID orgId, UUID userId, boolean approved, String note, Instant at) {
     }
 
+    static final String DECLINED_SELLER = "We couldn't take this account on as a seller, so it can't start buying. Your home page says why.";
+
     private static final Comparator<Status> STANDING = Comparator.comparingInt(s -> switch (s) {
         case APPROVED -> 0;
         case WAITING -> 1;
@@ -72,11 +75,12 @@ public class Buying {
     private final AppUserRepository users;
     private final CurrentUser currentUser;
     private final Consents consents;
+    private final SellerSignup sellers;
     private final ApplicationEventPublisher events;
 
     Buying(BuyerApplicationRepository applications, BuyerDecisionRepository decisions, MembershipRepository memberships,
            OrgRepository orgs, AppUserRepository users, CurrentUser currentUser, Consents consents,
-           ApplicationEventPublisher events) {
+           SellerSignup sellers, ApplicationEventPublisher events) {
         this.applications = applications;
         this.decisions = decisions;
         this.memberships = memberships;
@@ -84,6 +88,7 @@ public class Buying {
         this.users = users;
         this.currentUser = currentUser;
         this.consents = consents;
+        this.sellers = sellers;
         this.events = events;
     }
 
@@ -140,6 +145,16 @@ public class Buying {
         }
     }
 
+    /** Declined as a self-serve seller, with no other org we let in. Buyer orgs don't count either way. */
+    private boolean declinedAsSeller(UUID userId) {
+        List<Optional<SellerSignup.Status>> standings = memberships.findByUserId(userId).stream()
+                .filter(m -> orgs.findById(m.getOrgId()).orElseThrow().getType() != OrgType.BUYER)
+                .map(m -> sellers.standing(m.getOrgId()))
+                .toList();
+        return standings.contains(Optional.of(SellerSignup.Status.DECLINED))
+                && standings.stream().noneMatch(s -> s.isEmpty() || s.get() == SellerSignup.Status.ADMITTED);
+    }
+
     /**
      * Asks to buy: opens a buyer org the person owns (or, after a decline, asks again on the one they have), records
      * their acceptance of the buyer terms, and puts the request in the admin's queue. The caller records the ship-to
@@ -158,6 +173,9 @@ public class Buying {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Buying starts from an account you already use here.");
         }
         State now = state();
+        if ((now.status() == Status.NOT_STARTED || now.status() == Status.DECLINED) && declinedAsSeller(userId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, DECLINED_SELLER);
+        }
         UUID orgId = switch (now.status()) {
             case APPROVED -> throw new ResponseStatusException(HttpStatus.CONFLICT, "You can already buy.");
             case WAITING -> throw new ResponseStatusException(HttpStatus.CONFLICT, "We're already looking at your request to buy.");

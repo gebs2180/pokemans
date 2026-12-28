@@ -44,3 +44,9 @@ export function containerKind(type: OrgType) {
     ? { path: 'batches', singular: 'batch', plural: 'Batches' }
     : { path: 'collections', singular: 'binder', plural: 'Binders' }
 }
+
+/** Declined as a self-serve seller, with no other org let in: the server refuses these a buyer account (Buying.start). */
+export function declinedAsSeller(me: Me) {
+  const selling = sellerOrgs(me)
+  return selling.some((m) => m.waitlist === 'DECLINED') && selling.every((m) => m.waitlist === 'DECLINED' || m.waitlist === 'WAITING')
+}

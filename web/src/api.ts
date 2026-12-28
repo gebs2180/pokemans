@@ -648,7 +648,8 @@ export type CatalogCardView = {
 
 export type CardReadingView = {
   id: string
-  reader: string
+  /** null for members, as are the notes; the error is a plain sentence for them */
+  reader: string | null
   status: 'PENDING' | 'DONE' | 'FAILED'
   name: string | null
   number: string | null
@@ -910,7 +911,8 @@ export type VerificationView = {
   forCurrentIdentity: boolean
   /** The card's photos the finding was based on. */
   photoIds: string[]
-  verifiedBy: string
+  /** null for members, as is the note */
+  verifiedBy: string | null
   createdAt: string
 }
 
@@ -923,8 +925,9 @@ export type CustodyView = {
   verified: boolean
   verificationMethod: CustodyMethod | null
   verifiedBy: string | null
+  /** The note and who recorded it: null for members unless a member of the org recorded it. */
   note: string | null
-  recordedBy: string
+  recordedBy: string | null
   createdAt: string
 }
 

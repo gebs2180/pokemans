@@ -228,6 +228,48 @@ class ProvenanceFlowTest {
     }
 
     @Test
+    void membersDontSeeTheAdminsNotes() throws Exception {
+        String today = LocalDate.now(ZoneOffset.UTC).toString();
+        identify(COMMON);
+        api.postJson(adminBase() + "/authenticity-verifications",
+                "{\"status\":\"SUSPECTED_COUNTERFEIT\",\"method\":\"IN_HAND_INSPECTION\",\"note\":\"Font looks off\"}", api.admin())
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.verifications[0].note").value("Font looks off"));
+        String custody = "{\"holderType\":\"OWNER\",\"holderName\":\"Sam\",\"location\":\"Home\",\"heldSince\":\"" + today
+                + "\",\"verificationMethod\":%s,\"note\":\"%s\"}";
+        api.postJson(memberBase() + "/custody-records", custody.formatted("\"VIDEO_CALL\"", "Admin check"), api.admin()).andExpect(status().isCreated());
+        api.postJson(memberBase() + "/custody-records", custody.formatted("null", "Admin entry"), api.admin()).andExpect(status().isCreated());
+        // The answer to a member's own record is the member's view too.
+        api.postJson(memberBase() + "/custody-records", custody.formatted("null", "In the blue binder"), collector)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.verifications[0].note").isEmpty());
+
+        api.get(memberBase() + "/provenance", collector)
+                .andExpect(jsonPath("$.verifications[0].status").value("SUSPECTED_COUNTERFEIT"))
+                .andExpect(jsonPath("$.verifications[0].note").isEmpty())
+                .andExpect(jsonPath("$.verifications[0].verifiedBy").isEmpty())
+                .andExpect(jsonPath("$.custody.note").value("In the blue binder"))
+                .andExpect(jsonPath("$.custodyHistory[1].note").isEmpty())
+                .andExpect(jsonPath("$.custodyHistory[2].verified").value(true))
+                .andExpect(jsonPath("$.custodyHistory[2].note").isEmpty())
+                .andExpect(jsonPath("$.custodyHistory[2].verifiedBy").isEmpty())
+                .andExpect(jsonPath("$.custodyHistory[2].recordedBy").isEmpty());
+
+        // A colleague in the same org reads the member's note, and still not the admin's.
+        var colleague = api.user("auth0|provenance-colleague-" + UUID.randomUUID(), List.of());
+        String token = TestApi.read(api.postJson("/api/admin/orgs/" + orgId + "/invites", "{}", api.admin()), "$.token");
+        api.postJson("/api/invites/" + token + "/accept", "{}", colleague).andExpect(status().isOk());
+        api.get(memberBase() + "/provenance", colleague)
+                .andExpect(jsonPath("$.custody.note").value("In the blue binder"))
+                .andExpect(jsonPath("$.custodyHistory[1].note").isEmpty())
+                .andExpect(jsonPath("$.custodyHistory[2].note").isEmpty());
+        read().andExpect(jsonPath("$.verifications[0].note").value("Font looks off"))
+                .andExpect(jsonPath("$.custody.note").value("In the blue binder"))
+                .andExpect(jsonPath("$.custodyHistory[1].note").value("Admin entry"))
+                .andExpect(jsonPath("$.custodyHistory[2].note").value("Admin check"));
+    }
+
+    @Test
     void aCustodyCheckLapsesAfterNinetyDays() throws Exception {
         String today = LocalDate.now(ZoneOffset.UTC).toString();
         custody("VAULT", "Card Vault Co", "Unit 4", today, "VAULT_STATEMENT").andExpect(jsonPath("$.custodyState").value("VERIFIED"));

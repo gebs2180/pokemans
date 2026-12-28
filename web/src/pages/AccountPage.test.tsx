@@ -43,7 +43,7 @@ function stub(routes: Record<string, unknown>, calls: Call[] = []) {
 }
 
 function page(path: string) {
-  render(
+  return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/account" element={<AccountPage />} />
@@ -54,6 +54,28 @@ function page(path: string) {
 }
 
 describe('Account', () => {
+  it('offers no way to start buying to someone declined as a seller, unless another org let them in', async () => {
+    const declined = { orgId: 'org1', orgName: 'Sam Test', orgType: 'COLLECTOR', role: 'COLLECTOR', waitlist: 'DECLINED' } as const
+    stub({ '/api/me': me([declined]), '/api/me/buying': state() })
+    const { unmount } = page('/account')
+    expect(await screen.findByText(/so it can't start buying/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Start buying' })).not.toBeInTheDocument()
+    unmount()
+
+    stub({ '/api/me': me([declined, { orgId: 'org2', orgName: 'Shop', orgType: 'COLLECTOR', role: 'COLLECTOR' }]), '/api/me/buying': state() })
+    page('/account')
+    expect(await screen.findByRole('button', { name: 'Start buying' })).toBeInTheDocument()
+  })
+
+  it('still says why buying was declined to someone also declined as a seller', async () => {
+    const declined = { orgId: 'org1', orgName: 'Sam Test', orgType: 'COLLECTOR', role: 'COLLECTOR', waitlist: 'DECLINED' } as const
+    stub({ '/api/me': me([declined]), '/api/me/buying': state({ status: 'DECLINED', orgId: 'b1', orgName: 'Sam buys', note: 'Add a phone number.' }) })
+    page('/account')
+    expect(await screen.findByText('Add a phone number.')).toBeInTheDocument()
+    expect(screen.getByText(/so it can't start buying/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ask again' })).not.toBeInTheDocument()
+  })
+
   it('shows the selling side and starts buying with the terms and a ship-to address', async () => {
     const calls: Call[] = []
     stub({ '/api/me': me(), '/api/me/buying': state() }, calls)

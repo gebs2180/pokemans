@@ -5,7 +5,7 @@ import { message } from '../format'
 import { Field, Loading, PageError } from '../ui'
 import { useFormError } from '../useFormError'
 import { useLoad } from '../useLoad'
-import { soleOrg } from '../useOrg'
+import { declinedAsSeller, soleOrg } from '../useOrg'
 
 const EMPTY = { name: '', street1: '', street2: '', city: '', state: '', zip: '', phone: '' }
 
@@ -80,6 +80,7 @@ function BuyingSide({ state, me, onChange }: { state: BuyingState; me: Me; onCha
     return <p className="muted">Buying starts from an account you already use here.</p>
   }
   const declined = state.status === 'DECLINED'
+  const refused = declinedAsSeller(me)
   return (
     <>
       {declined ? (
@@ -88,9 +89,11 @@ function BuyingSide({ state, me, onChange }: { state: BuyingState; me: Me; onCha
           {state.note && <blockquote>{state.note}</blockquote>}
         </>
       ) : (
-        <p>Buy raw cards at one firm price each, from the same login. Zach approves each new buyer first.</p>
+        !refused && <p>Buy raw cards at one firm price each, from the same login. Zach approves each new buyer first.</p>
       )}
-      {asking ? (
+      {refused ? (
+        <p className="muted">We couldn't take this account on as a seller, so it can't start buying.</p>
+      ) : asking ? (
         <StartBuying
           state={state}
           defaultName={state.orgName ?? me.memberships[0].orgName}

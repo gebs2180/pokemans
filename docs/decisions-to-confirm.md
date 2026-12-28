@@ -40,6 +40,8 @@ single sitting.
 | 18 | `pokemans.pricing.poketrace.pull-gap-days` | 2 | Ops alert | Keep 2 |
 | 19 | Retention periods | 90 / 365 / 30 days | Privacy | Keep |
 | 20 | Other graders' centering rows marked "unsure" | as listed | Display only | Keep, with the visible footnote |
+| 21 | `pokemans.intake.max-collections-per-org` | 200 | Abuse limit | Keep 200 |
+| 22 | `pokemans.offers.limit.per-org-per-day` | 500 in 24 hours | Abuse limit | Keep 500 |
 
 ---
 
@@ -574,5 +576,25 @@ group by 1 order by 1;
   limit isn't stated, TAG's approximate values). The web shows "To confirm" on the centering labels page.
 - **Affects:** display only. These never price or cap a card. Only PSA's table does.
 - **Recommendation:** keep. Check BGS against beckett.com by hand when convenient.
+
+**Zach's decision:** ___
+
+### 21. `pokemans.intake.max-collections-per-org`
+
+- **Where:** `application.yml`, `IntakeProperties.java`. Used in `CollectionLimit.java`.
+- **Current:** 200 collections in total for one seller or contributor account. The admin is exempt.
+- **Affects:** abuse only. No prices. Collections can't be deleted by the seller, so someone who reaches it is told to
+  message us.
+- **Recommendation:** keep 200, far above what a collector keeps by hand.
+
+**Zach's decision:** ___
+
+### 22. `pokemans.offers.limit.per-org-per-day`
+
+- **Where:** `application.yml`, `OfferLimitProperties.java`. Used in `OfferLimit.java`.
+- **Current:** 500 offers in any 24 hours for one account, repeats on the same card included. The admin is exempt.
+- **Affects:** abuse only. Every offer is stored for good with its inputs. No prices change.
+- **Recommendation:** keep 500: an offer stands for a week, so even a collection of several hundred cards can be
+  priced again in one day.
 
 **Zach's decision:** ___

@@ -44,11 +44,14 @@ class IntakeService {
     private final StorageProperties storage;
     private final ObjectProvider<CaptureFreeze> freezes;
     private final SellerSignup signup;
+    private final CollectionLimit collectionLimit;
 
     IntakeService(OrgAccess access, CurrentUser currentUser, SubmissionBatchRepository batches,
                   CardCollectionRepository collections, CardItemRepository cards, PhotoRepository photos, BlobStore blobs,
-                  StorageProperties storage, ObjectProvider<CaptureFreeze> freezes, SellerSignup signup) {
+                  StorageProperties storage, ObjectProvider<CaptureFreeze> freezes, SellerSignup signup,
+                  CollectionLimit collectionLimit) {
         this.signup = signup;
+        this.collectionLimit = collectionLimit;
         this.access = access;
         this.currentUser = currentUser;
         this.batches = batches;
@@ -98,6 +101,7 @@ class IntakeService {
     @Transactional
     ContainerSummary createCollection(UUID orgId, String name) {
         Org org = access.require(orgId, COLLECTION_ORGS);
+        collectionLimit.beforeNewCollection(orgId);
         CardCollection collection = collections.save(new CardCollection(org.getId(), name, currentUser.id()));
         return new ContainerSummary(collection.getId(), collection.getName(), collection.getCreatedAt(), 0);
     }

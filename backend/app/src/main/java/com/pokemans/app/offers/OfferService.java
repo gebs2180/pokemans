@@ -52,13 +52,16 @@ class OfferService {
     private final CardOfferRepository offers;
     private final OffersProperties properties;
     private final CurrentUser currentUser;
+    private final OfferLimit limit;
 
-    OfferService(Valuations valuations, Prices prices, CardOfferRepository offers, OffersProperties properties, CurrentUser currentUser) {
+    OfferService(Valuations valuations, Prices prices, CardOfferRepository offers, OffersProperties properties, CurrentUser currentUser,
+                 OfferLimit limit) {
         this.valuations = valuations;
         this.prices = prices;
         this.offers = offers;
         this.properties = properties;
         this.currentUser = currentUser;
+        this.limit = limit;
     }
 
     /**
@@ -191,6 +194,7 @@ class OfferService {
         if (q.refused() != null) {
             throw new ApiException(HttpStatus.CONFLICT, q.refused(), q.refusal());
         }
+        limit.beforeNewOffer(orgId);
         Valuations.CurrentValue value = q.value();
         CardInputs in = value.inputs();
         CardValuation v = value.valuation();

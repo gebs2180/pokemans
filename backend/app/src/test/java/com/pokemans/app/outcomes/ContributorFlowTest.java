@@ -87,7 +87,9 @@ class ContributorFlowTest {
         String outcomeId = ids.getFirst();
         api.postJson("/api/admin/outcomes/" + outcomeId + "/verifications", "{\"status\":\"VERIFIED\",\"note\":\"PSA site: Umbreon VMAX, 9\"}",
                 api.admin()).andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("VERIFIED"));
-        api.get(outcomes, contributor).andExpect(jsonPath("$[0].status").value("VERIFIED"));
+        api.get(outcomes, contributor).andExpect(jsonPath("$[0].status").value("VERIFIED"))
+                .andExpect(jsonPath("$[0].verificationNote").isEmpty());
+        api.get(outcomes, api.admin()).andExpect(jsonPath("$[0].verificationNote").value("PSA site: Umbreon VMAX, 9"));
 
         // Collectors and partners don't record outcomes this way.
         String collectorOrg = api.collectorOrg("Plain collector", "auth0|plain-collector");
