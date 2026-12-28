@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { apiPath, SIDE_LABEL, useApi, type DefectMarkView, type DefectSeverity, type DefectType, type Side } from '../api'
 import { message } from '../format'
+import { RefreshError } from '../ui'
 import { useLoad } from '../useLoad'
 import { DEFECT_LABEL, markWords, SEVERITY_LABEL } from './defectWords'
 import { SurfacePanel, type Placement, type SurfaceAudience, type SurfacePhoto } from './SurfaceOverlay'
@@ -29,7 +30,7 @@ export function MarkedSurfacePanel({
   const admin = audience === 'reviewer'
   const path = admin ? apiPath`/api/admin/orgs/${orgId}/cards/${cardId}/defect-marks` : apiPath`/api/orgs/${orgId}/cards/${cardId}/defect-marks`
   // A failed load just shows no marks: the surface view works without them.
-  const { data, reload } = useLoad(() => api<DefectMarkView[]>('GET', path), [api, path])
+  const { data, refreshError, reload } = useLoad(() => api<DefectMarkView[]>('GET', path), [api, path])
   const [marking, setMarking] = useState(false)
   const [pending, setPending] = useState<Placement | null>(null)
   const [type, setType] = useState<DefectType>('SCRATCH')
@@ -126,6 +127,7 @@ export function MarkedSurfacePanel({
           {error}
         </p>
       )}
+      <RefreshError message={refreshError} onRetry={reload} />
       {marks.length > 0 && (
         <div className="defect-list">
           <p className="small">

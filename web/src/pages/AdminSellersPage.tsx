@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { apiPath, useApi, type SellerRequest } from '../api'
 import { message } from '../format'
-import { EmptyState, Field, Loading, PageError } from '../ui'
+import { EmptyState, Field, Loading, PageError, RefreshError } from '../ui'
 import { useLoad } from '../useLoad'
 
 /**
@@ -12,7 +12,7 @@ import { useLoad } from '../useLoad'
  */
 export function AdminSellersPage() {
   const api = useApi()
-  const { data, error, reload } = useLoad(() => api<SellerRequest[]>('GET', '/api/admin/sellers'), [api])
+  const { data, error, refreshError, reload } = useLoad(() => api<SellerRequest[]>('GET', '/api/admin/sellers'), [api])
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
   const [bulkError, setBulkError] = useState<string | null>(null)
@@ -50,6 +50,7 @@ export function AdminSellersPage() {
         <Link to="/admin">← Admin</Link>
       </p>
       <h1>Seller waitlist</h1>
+      <RefreshError message={refreshError} onRetry={reload} />
       {waiting.length === 0 ? (
         <EmptyState title="Nobody is waiting.">New sign-ups past today's automatic number show up here.</EmptyState>
       ) : (

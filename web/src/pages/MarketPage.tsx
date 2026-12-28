@@ -23,7 +23,7 @@ import {
 } from '../api'
 import { MoneyInput } from '../inputs'
 import { safeHref } from '../safeHref'
-import { Chip, EmptyState, Field, Loading, PageError } from '../ui'
+import { Chip, EmptyState, Field, Loading, PageError, RefreshError } from '../ui'
 import { useFormError } from '../useFormError'
 import { useLoad } from '../useLoad'
 import { AddressForm, AddressPanel } from './AddressForm'
@@ -191,7 +191,7 @@ function BuyerNav({ orgId }: { orgId: string }) {
 /** The daily email of new cards: on until the buyer turns it off. */
 function DigestToggle() {
   const api = useApi()
-  const { data, error, reload } = useLoad(() => api<EmailPreferences>('GET', '/api/me/email-preferences'), [api])
+  const { data, error, refreshError, reload } = useLoad(() => api<EmailPreferences>('GET', '/api/me/email-preferences'), [api])
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
 
@@ -210,32 +210,38 @@ function DigestToggle() {
 
   if (error || !data) return null
   return (
-    <p className="small">
-      <label>
-        <input type="checkbox" checked={data.digest} disabled={saving} onChange={(e) => change(e.target.checked)} /> Email me new
-        cards once a day, only on days there are some
-      </label>
-      {failed && (
-        <span className="error" role="alert">
-          {' '}
-          {failed}
-        </span>
-      )}
-    </p>
+    <>
+      <p className="small">
+        <label>
+          <input type="checkbox" checked={data.digest} disabled={saving} onChange={(e) => change(e.target.checked)} /> Email me new
+          cards once a day, only on days there are some
+        </label>
+        {failed && (
+          <span className="error" role="alert">
+            {' '}
+            {failed}
+          </span>
+        )}
+      </p>
+      <RefreshError message={refreshError} onRetry={reload} />
+    </>
   )
 }
 
 /** The one refusal the buyer fixes elsewhere, a missing ship-to address: link there. */
 const NO_ADDRESS = 'NO_BUYER_ADDRESS'
 
+/** An accept that failed. @property unsure no clear answer came back, so the card may have been bought after all */
+type Refusal = { listingId: string; cardName: string; message: string; code?: string; unsure: boolean }
+
 /** Buyers: raw cards posted at one firm price. The first buyer to accept buys the card at it. */
 export function MarketPage() {
   const policy = usePolicy()
   const { orgId = '' } = useParams()
   const api = useApi()
-  const { data, error, reload } = useLoad(() => api<MarketItem[]>('GET', apiPath`/api/orgs/${orgId}/market`), [api, orgId])
+  const { data, error, refreshError, reload } = useLoad(() => api<MarketItem[]>('GET', apiPath`/api/orgs/${orgId}/market`), [api, orgId])
   // Wrapped, so "no address on file" (an empty response) is told apart from "still loading".
-  const { data: shipTo, reload: reloadAddress } = useLoad(
+  const { data: shipTo, refreshError: addressRefreshError, reload: reloadAddress } = useLoad(
     () => api<ShipAddress | null>('GET', apiPath`/api/orgs/${orgId}/ship-address`).then((address) => ({ address })),
     [api, orgId],
   )
@@ -244,9 +250,15 @@ export function MarketPage() {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   // A refusal shows by the card it's about: on a phone the top of the list is off-screen.
-  const [failed, setFailed] = useState<{ listingId: string; message: string; code?: string } | null>(null)
+  const [failed, setFailed] = useState<Refusal | null>(null)
+  // Unless the card has left the list, usually because another buyer was first: then it shows at the top, with focus.
+  const gone = failed !== null && data !== null && !data.some((item) => item.listingId === failed.listingId)
+  const goneRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (gone) goneRef.current?.focus()
+  }, [gone])
 
-  async function accept(listingId: string) {
+  async function accept({ listingId, card }: MarketItem) {
     setMessage(null)
     setFailed(null)
     setBusy(true)
@@ -258,7 +270,13 @@ export function MarketPage() {
           : 'Bought: the seller has a prepaid label to you. It is in Your deals.',
       )
     } catch (e) {
-      setFailed({ listingId, message: errorText(e), code: e instanceof ApiError ? e.code : undefined })
+      setFailed({
+        listingId,
+        cardName: card.name,
+        message: errorText(e),
+        code: e instanceof ApiError ? e.code : undefined,
+        unsure: !(e instanceof ApiError) || e.status >= 500,
+      })
     } finally {
       setBusy(false)
       setConfirming(null)
@@ -288,6 +306,7 @@ export function MarketPage() {
           Before you see what's for sale: the seller gets a prepaid label to this address, and we use it to estimate your postage.
         </p>
         <section className="panel">
+          <RefreshError message={addressRefreshError} onRetry={reloadAddress} />
           <AddressForm orgId={orgId} onSaved={reloadAddress} />
         </section>
       </>
@@ -302,6 +321,21 @@ export function MarketPage() {
         we send the seller a prepaid label to you, billed to you monthly.
       </p>
       <DigestToggle />
+      <RefreshError message={refreshError} onRetry={reload} />
+      {gone && (
+        <p ref={goneRef} tabIndex={-1} className="alert alert-danger" role="alert">
+          {failed.unsure ? (
+            <>
+              We can't tell if you bought {failed.cardName}: {failed.message.replace(/\.$/, '')}. It's no longer for sale, so check{' '}
+              <Link to={`/orgs/${orgId}/deals`}>Your deals</Link>.
+            </>
+          ) : (
+            <>
+              You didn't buy {failed.cardName}: {failed.message}
+            </>
+          )}
+        </p>
+      )}
       {message && (
         <p role="status" className={message.startsWith('Bought:') ? 'alert alert-success' : 'alert alert-warning'}>
           {message}
@@ -352,7 +386,7 @@ export function MarketPage() {
                     You pay the seller {money(item.offer.price)} directly, <strong>within {days(policy.payWithinDays)} of it arriving</strong>.
                   </p>
                   <div className="actions">
-                    <button onClick={() => accept(item.listingId)} disabled={busy} aria-busy={busy}>
+                    <button onClick={() => accept(item)} disabled={busy} aria-busy={busy}>
                       Confirm: buy for {money(item.offer.price)}
                     </button>
                     <button className="secondary" onClick={() => setConfirming(null)}>
@@ -389,8 +423,8 @@ export function DealsPage() {
   const policy = usePolicy()
   const { orgId = '' } = useParams()
   const api = useApi()
-  const { data, error, reload } = useLoad(() => api<Deal[]>('GET', apiPath`/api/orgs/${orgId}/deals`), [api, orgId])
-  const { data: record, reload: reloadRecord } = useLoad(
+  const { data, error, refreshError, reload } = useLoad(() => api<Deal[]>('GET', apiPath`/api/orgs/${orgId}/deals`), [api, orgId])
+  const { data: record, refreshError: recordRefreshError, reload: reloadRecord } = useLoad(
     () => api<BuyerOutcomeRecord>('GET', apiPath`/api/orgs/${orgId}/deal-outcomes`),
     [api, orgId],
   )
@@ -411,6 +445,13 @@ export function DealsPage() {
     <>
       <BuyerNav orgId={orgId} />
       <h1 className="sr-only">Your deals</h1>
+      <RefreshError
+        message={refreshError ?? recordRefreshError}
+        onRetry={() => {
+          reload()
+          reloadRecord()
+        }}
+      />
       {record && <OutcomeRecord record={record} />}
       {labelError && <p className="error" role="alert">{labelError}</p>}
       {!data && <Loading />}

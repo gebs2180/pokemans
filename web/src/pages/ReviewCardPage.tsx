@@ -30,7 +30,7 @@ import { PricesPanel } from './PricesPanel'
 import { ProvenancePanel } from './ProvenancePanel'
 import { MarkedSurfacePanel } from './DefectMarks'
 import { CenteringLinesPanel } from './CenteringLinesPanel'
-import { Loading, PageError } from '../ui'
+import { Loading, PageError, RefreshError } from '../ui'
 import { message, percent } from '../format'
 import { COLLATERAL } from '../flags'
 import { spreadLine } from '../spreadLine'
@@ -53,7 +53,7 @@ export function ReviewCardPage() {
   const { orgId = '', cardId = '' } = useParams()
   const api = useApi()
   const base = apiPath`/api/admin/orgs/${orgId}/cards/${cardId}`
-  const { data, error, reload } = useLoad(() => api<CardCondition>('GET', `${base}/condition`), [api, base])
+  const { data, error, refreshError, reload } = useLoad(() => api<CardCondition>('GET', `${base}/condition`), [api, base])
   const navigate = useNavigate()
 
   if (error) return <PageError message={error} />
@@ -66,6 +66,7 @@ export function ReviewCardPage() {
         <Link to="/admin/review">← Review queue</Link>
       </p>
       <h1>{data.label}</h1>
+      <RefreshError message={refreshError} onRetry={reload} />
       <div>
         <HardDelete
           what="card"
@@ -137,7 +138,7 @@ export function ReviewCardPage() {
 /** What the seller would be offered right now, or why nothing: the confidence and the steps that set it. */
 export function OfferPreviewPanel({ cardId }: { cardId: string }) {
   const api = useApi()
-  const { data, error, reload } = useLoad(() => api<OfferPreview>('GET', apiPath`/api/admin/cards/${cardId}/offer-preview`), [api, cardId])
+  const { data, error, refreshError, reload } = useLoad(() => api<OfferPreview>('GET', apiPath`/api/admin/cards/${cardId}/offer-preview`), [api, cardId])
   return (
     <section className="panel">
       <h2>Offer preview</h2>
@@ -148,6 +149,7 @@ export function OfferPreviewPanel({ cardId }: { cardId: string }) {
         </button>
       </p>
       {error && <p className="error" role="alert">{error}</p>}
+      <RefreshError message={refreshError} onRetry={reload} />
       {data &&
         (data.offered ? (
           <p className="ok">
@@ -494,7 +496,7 @@ function Suggestions({
   onChange: () => void
 }) {
   const api = useApi()
-  const { data, reload } = useLoad(
+  const { data, refreshError, reload } = useLoad(
     () => api<CardIdentificationView>('GET', apiPath`/api/orgs/${orgId}/cards/${cardId}/identification`),
     [api, orgId, cardId],
   )
@@ -549,6 +551,7 @@ function Suggestions({
 
   return (
     <div className="suggestions">
+      <RefreshError message={refreshError} onRetry={reload} />
       {!reading && <p className="muted">Not read automatically yet.</p>}
       {reading?.status === 'PENDING' && (
         <>

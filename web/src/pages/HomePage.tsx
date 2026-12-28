@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { ORG_TYPE_LABEL, useApi, type Me } from '../api'
-import { EmptyState, Loading, PageError } from '../ui'
+import { EmptyState, Loading, PageError, RefreshError } from '../ui'
 import { useLoad } from '../useLoad'
 import { soleOrg } from '../useOrg'
 import { HomeBuying } from './BuyingLinks'
@@ -10,7 +10,7 @@ import { StartSelling } from './StartSelling'
 
 export function HomePage() {
   const api = useApi()
-  const { data: me, error, reload } = useLoad(() => api<Me>('GET', '/api/me'), [api])
+  const { data: me, error, refreshError, reload } = useLoad(() => api<Me>('GET', '/api/me'), [api])
 
   if (error) return <PageError message={error} />
   if (!me) return <Loading />
@@ -36,7 +36,10 @@ export function HomePage() {
       <HomeBuying me={me} soleSeller={false} />
       {me.memberships.length === 0 && !admin &&
         (me.selfServe ? (
-          <StartSelling onDone={reload} />
+          <>
+            <RefreshError message={refreshError} onRetry={reload} />
+            <StartSelling onDone={reload} />
+          </>
         ) : (
           <EmptyState title="You're not set up yet.">Ask for an invite link and open it while signed in.</EmptyState>
         ))}

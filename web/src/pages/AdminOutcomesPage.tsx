@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { apiPath, useApi, type OutcomeView } from '../api'
 import { safeHref } from '../safeHref'
 import { useLoad } from '../useLoad'
-import { Loading, PageError } from '../ui'
+import { Loading, PageError, RefreshError } from '../ui'
 import { message } from '../format'
 
 type Filter = 'UNVERIFIED' | 'VERIFIED' | 'MISMATCH' | 'ALL'
@@ -12,7 +12,7 @@ type Filter = 'UNVERIFIED' | 'VERIFIED' | 'MISMATCH' | 'ALL'
 export function AdminOutcomesPage() {
   const api = useApi()
   const [filter, setFilter] = useState<Filter>('UNVERIFIED')
-  const { data, error, reload } = useLoad(() => api<OutcomeView[]>('GET', `/api/admin/outcomes?status=${filter}`), [api, filter])
+  const { data, error, refreshError, reload } = useLoad(() => api<OutcomeView[]>('GET', `/api/admin/outcomes?status=${filter}`), [api, filter])
 
   if (error) return <PageError message={error} />
   return (
@@ -21,6 +21,7 @@ export function AdminOutcomesPage() {
         <Link to="/admin">← Admin</Link>
       </p>
       <h1>Graded results</h1>
+      <RefreshError message={refreshError} onRetry={reload} />
       <p className="muted">
         Open the cert on the grader's site and check it shows this card at this grade. A result counts for calibration only
         once it is checked.

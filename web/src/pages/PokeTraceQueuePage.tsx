@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { useApi, type PokeTraceApproval, type PokeTracePullGaps, type PokeTraceQueue, type PokeTraceQueueItem } from '../api'
 import { message } from '../format'
+import { RefreshError } from '../ui'
 import { useLoad } from '../useLoad'
 
 const EDITION: Record<string, string> = { UNLIMITED: 'Unlimited', FIRST_EDITION: '1st Edition', SHADOWLESS: 'Shadowless' }
@@ -89,7 +90,7 @@ function PullsStopped() {
  */
 export function PokeTraceQueuePage() {
   const api = useApi()
-  const { data, error, reload } = useLoad(() => api<PokeTraceQueue>('GET', '/api/admin/poketrace/queue'), [api])
+  const { data, error, refreshError, reload } = useLoad(() => api<PokeTraceQueue>('GET', '/api/admin/poketrace/queue'), [api])
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -153,6 +154,7 @@ export function PokeTraceQueuePage() {
         PokeTrace card that agrees on number, set, edition, variant and language can be approved here.
       </p>
       {error && <p className="error" role="alert">{error}</p>}
+      <RefreshError message={refreshError} onRetry={reload} />
       {data && !data.enabled && <p className="muted">PokeTrace isn't enabled on this server.</p>}
       {data?.enabled && (
         <section className="panel">

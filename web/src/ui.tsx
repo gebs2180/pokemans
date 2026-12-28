@@ -51,6 +51,19 @@ export function PageError({ message }: { message: string }) {
   )
 }
 
+/** A refresh that failed under a page that's still showing: why, and a way to try again. Nothing when it didn't fail. */
+export function RefreshError({ message, onRetry }: { message: string | null; onRetry: () => void }) {
+  if (message === null) return null
+  return (
+    <div className="alert alert-warning small" role="alert">
+      <p>We couldn't refresh this, so it may be out of date: {message}</p>
+      <button type="button" className="link" onClick={onRetry}>
+        Try again
+      </button>
+    </div>
+  )
+}
+
 export function NotFound() {
   return (
     <>

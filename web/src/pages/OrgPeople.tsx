@@ -2,13 +2,13 @@ import { useState, type FormEvent } from 'react'
 import { apiPath, useApi, type OpenInvite, type OrgMember } from '../api'
 import { useLoad } from '../useLoad'
 import { message } from '../format'
-import { Loading } from '../ui'
+import { Loading, RefreshError } from '../ui'
 
 /** Who's in an org and which invite links still work, with the admin's way to end either. */
 export function OrgPeople({ orgId, invitesMade }: { orgId: string; invitesMade: number }) {
   const api = useApi()
-  const { data: members, error: membersError, reload: reloadMembers } = useLoad(() => api<OrgMember[]>('GET', apiPath`/api/admin/orgs/${orgId}/members`), [api, orgId])
-  const { data: invites, error: invitesError, reload: reloadInvites } = useLoad(
+  const { data: members, error: membersError, refreshError: membersRefreshError, reload: reloadMembers } = useLoad(() => api<OrgMember[]>('GET', apiPath`/api/admin/orgs/${orgId}/members`), [api, orgId])
+  const { data: invites, error: invitesError, refreshError: invitesRefreshError, reload: reloadInvites } = useLoad(
     () => api<OpenInvite[]>('GET', apiPath`/api/admin/orgs/${orgId}/invites`),
     [api, orgId, invitesMade],
   )
@@ -41,6 +41,13 @@ export function OrgPeople({ orgId, invitesMade }: { orgId: string; invitesMade: 
   return (
     <div className="invite">
       {error && <p className="error" role="alert">{error}</p>}
+      <RefreshError
+        message={membersRefreshError ?? invitesRefreshError}
+        onRetry={() => {
+          reloadMembers()
+          reloadInvites()
+        }}
+      />
       {!members && !membersError && <Loading />}
       {members?.length === 0 && <p className="muted small">No members.</p>}
       <ul className="list">

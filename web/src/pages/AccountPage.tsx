@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { apiPath, ORG_TYPE_LABEL, useApi, type BuyingState, type Me, type ShipAddress } from '../api'
 import { message } from '../format'
-import { Field, Loading, PageError } from '../ui'
+import { Field, Loading, PageError, RefreshError } from '../ui'
 import { useFormError } from '../useFormError'
 import { useLoad } from '../useLoad'
 import { declinedAsSeller, soleOrg } from '../useOrg'
@@ -22,11 +22,16 @@ export function AccountPage() {
   if (error) return <PageError message={error} />
   if (!me.data || !buying.data) return <Loading />
 
+  const refresh = () => {
+    buying.reload()
+    me.reload()
+  }
   const sole = soleOrg(me.data)
   const selling = me.data.memberships.filter((m) => m.orgType !== 'BUYER')
   return (
     <>
       <h1>Your account</h1>
+      <RefreshError message={buying.refreshError ?? me.refreshError} onRetry={refresh} />
       <section className="panel" aria-labelledby="selling">
         <h2 id="selling">Selling</h2>
         {selling.length === 0 ? (
@@ -44,10 +49,7 @@ export function AccountPage() {
       </section>
       <section className="panel" aria-labelledby="buying">
         <h2 id="buying">Buying</h2>
-        <BuyingSide state={buying.data} me={me.data} onChange={() => {
-          buying.reload()
-          me.reload()
-        }} />
+        <BuyingSide state={buying.data} me={me.data} onChange={refresh} />
       </section>
     </>
   )

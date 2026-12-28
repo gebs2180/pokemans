@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { message } from './format'
 
-/** Runs an async loader on mount and whenever its dependencies change; reload() runs it again. */
+/**
+ * Runs an async loader on mount and whenever its dependencies change; reload() runs it again. A load that fails with
+ * nothing to show gives an {@code error}. A reload that fails keeps the data, so the page and anything typed into it stay,
+ * and gives a {@code refreshError} instead, until a reload works.
+ */
 export function useLoad<T>(loader: () => Promise<T>, deps: unknown[]) {
-  const [data, setData] = useState<T | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [{ data, failure }, setState] = useState<{ data: T | null; failure: string | null }>({ data: null, failure: null })
   const [version, setVersion] = useState(0)
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -14,18 +17,17 @@ export function useLoad<T>(loader: () => Promise<T>, deps: unknown[]) {
   const [loaded, setLoaded] = useState(() => load)
   if (loaded !== load) {
     setLoaded(() => load)
-    setData(null)
-    setError(null)
+    setState({ data: null, failure: null })
   }
 
   useEffect(() => {
     let cancelled = false
     load()
       .then((value) => {
-        if (!cancelled) setData(value)
+        if (!cancelled) setState({ data: value, failure: null })
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(message(e))
+        if (!cancelled) setState((s) => ({ ...s, failure: message(e) }))
       })
     return () => {
       cancelled = true
@@ -33,10 +35,11 @@ export function useLoad<T>(loader: () => Promise<T>, deps: unknown[]) {
   }, [load, version])
 
   const reload = useCallback(() => {
-    setError(null)
+    // With data on the page the message stays until a reload works, or it would flicker on every poll.
+    setState((s) => (s.data === null && s.failure !== null ? { ...s, failure: null } : s))
     setVersion((v) => v + 1)
   }, [])
-  return { data, error, reload }
+  return { data, error: data === null ? failure : null, refreshError: data === null ? null : failure, reload }
 }
 
 /**

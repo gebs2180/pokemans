@@ -13,6 +13,7 @@ import {
 } from '../api'
 import { DateInput, MoneyInput } from '../inputs'
 import { safeHref } from '../safeHref'
+import { RefreshError } from '../ui'
 import { useLoad } from '../useLoad'
 import { CompCsvImport } from './CompCsvImport'
 import { PokeTraceMapping } from './PokeTraceMapping'
@@ -34,7 +35,7 @@ const METHOD_LABEL = {
 export function PricesPanel({ catalogCardId, number = null }: { catalogCardId: string; number?: string | null }) {
   const api = useApi()
   const base = apiPath`/api/admin/catalog-cards/${catalogCardId}`
-  const { data, error, reload } = useLoad(() => api<PricesView>('GET', `${base}/prices`), [api, base])
+  const { data, error, refreshError, reload } = useLoad(() => api<PricesView>('GET', `${base}/prices`), [api, base])
   const [skipped, setSkipped] = useState<string[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -61,6 +62,7 @@ export function PricesPanel({ catalogCardId, number = null }: { catalogCardId: s
         on its own.
       </p>
       {error && <p className="error" role="alert">{error}</p>}
+      <RefreshError message={refreshError} onRetry={reload} />
       <PokeTraceMapping catalogCardId={catalogCardId} onChanged={reload} />
       <CompForm base={base} onAdded={reload} />
       <CompCsvImport base={base} number={number} onAdded={reload} />

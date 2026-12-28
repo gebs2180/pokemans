@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
@@ -318,6 +318,48 @@ describe('ReviewCardPage', () => {
     expect(variant).toBeRequired()
     await user.selectOptions(variant, 'NORMAL')
     expect(screen.queryByRole('option', { name: 'Choose a variant' })).not.toBeInTheDocument()
+  })
+
+  it('keeps what the reviewer typed through a failed poll, and recovers by itself', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      const open: CardCondition = {
+        ...card,
+        enabledProviders: ['RAWMARK_CENTERING'],
+        requests: [{ id: 'r1', provider: 'RAWMARK_CENTERING', status: 'PENDING', attempts: 0, lastError: null } as unknown as CardCondition['requests'][number]],
+      }
+      let down = false
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        if (url.endsWith('/condition')) return down ? respond(503, { detail: 'Server is busy' }) : respond(200, open)
+        if (url.endsWith('/provenance')) return respond(200, provenance('NOT_IDENTIFIED'))
+        if (url.endsWith('/offer-preview')) return respond(200, { offered: false, refusal: 'x', refusalCode: 'UNPRICED', price: null, fmv: null, confidence: null, buyerMargin: null, why: [] })
+        return respond(200, { cardId: 'card1', current: null, recognition: false, reading: null, suggestions: [] })
+      }))
+      render(
+        <MemoryRouter initialEntries={['/admin/review/org1/card1']}>
+          <Routes>
+            <Route path="/admin/review/:orgId/:cardId" element={<ReviewCardPage />} />
+          </Routes>
+        </MemoryRouter>,
+      )
+      await screen.findByRole('heading', { name: 'Charizard' })
+      const nine = screen.getByLabelText('Grade 9, percent')
+      await user.clear(nine)
+      await user.type(nine, '60')
+
+      down = true
+      await act(() => vi.advanceTimersByTimeAsync(2100))
+      expect(screen.getByText(/We couldn't refresh this/)).toHaveTextContent('Server is busy')
+      expect(screen.getByLabelText('Grade 9, percent')).toHaveValue('60')
+
+      down = false
+      await act(() => vi.advanceTimersByTimeAsync(2100))
+      expect(screen.queryByText(/We couldn't refresh this/)).not.toBeInTheDocument()
+      expect(screen.getByLabelText('Grade 9, percent')).toHaveValue('60')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('warns the reviewer when a front looks like the photo of another card', async () => {

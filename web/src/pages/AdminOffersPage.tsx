@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { apiPath, money, RETURN_REASON, useApi, type AdminListing, type AdminOffer, type AttentionKind, type DealAttention, type Undo } from '../api'
 import { useLoad } from '../useLoad'
-import { Loading } from '../ui'
+import { Loading, RefreshError } from '../ui'
 import { message } from '../format'
 import { ArrivalForm } from './MarketPage'
 
@@ -162,8 +162,8 @@ function RecordByHand({ listingId, buyerOrgId, onDone }: { listingId: string; bu
  */
 export function AdminOffersPage() {
   const api = useApi()
-  const { data, error, reload } = useLoad(() => api<AdminOffer[]>('GET', '/api/admin/offers'), [api])
-  const { data: attention, reload: reloadAttention } = useLoad(() => api<DealAttention[]>('GET', '/api/admin/deals/attention'), [api])
+  const { data, error, refreshError, reload } = useLoad(() => api<AdminOffer[]>('GET', '/api/admin/offers'), [api])
+  const { data: attention, refreshError: attentionRefreshError, reload: reloadAttention } = useLoad(() => api<DealAttention[]>('GET', '/api/admin/deals/attention'), [api])
 
   return (
     <>
@@ -172,6 +172,13 @@ export function AdminOffersPage() {
         <Link to="/admin/shipping">Postage to bill →</Link>
       </p>
       <h1>Offers and deals</h1>
+      <RefreshError
+        message={refreshError ?? attentionRefreshError}
+        onRetry={() => {
+          reloadAttention()
+          reload()
+        }}
+      />
       <h2>Needs you{attention && attention.length > 0 && ` (${attention.length})`}</h2>
       {attention && (
         <NeedsAttention

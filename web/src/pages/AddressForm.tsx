@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { apiPath, PAYMENT_METHOD, useApi, type PaymentMethod, type ShipAddress } from '../api'
-import { Field } from '../ui'
+import { Field, RefreshError } from '../ui'
 import { useFormError } from '../useFormError'
 import { useLoad } from '../useLoad'
 import { message } from '../format'
@@ -149,7 +149,7 @@ export function AddressForm({
 /** The org's current address, with a form to set or change it. */
 export function AddressPanel({ orgId, title }: { orgId: string; title: string }) {
   const api = useApi()
-  const { data: current, error, reload } = useLoad(
+  const { data: current, error, refreshError, reload } = useLoad(
     () => api<ShipAddress | null>('GET', apiPath`/api/orgs/${orgId}/ship-address`).then((address) => ({ address })),
     [api, orgId],
   )
@@ -161,6 +161,7 @@ export function AddressPanel({ orgId, title }: { orgId: string; title: string })
   return (
     <section className="panel">
       <h2>{title}</h2>
+      <RefreshError message={refreshError} onRetry={reload} />
       {data && !editing ? (
         <>
           <p>

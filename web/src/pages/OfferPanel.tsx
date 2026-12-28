@@ -13,6 +13,7 @@ import {
   type ShipAddress,
   type SoldPrice,
 } from '../api'
+import { RefreshError } from '../ui'
 import { useLoad } from '../useLoad'
 import { AddressForm } from './AddressForm'
 import { OfferReveal } from './OfferReveal'
@@ -130,13 +131,13 @@ export function OfferPanel({
   const policy = usePolicy()
   const api = useApi()
   const salePath = apiPath`/api/orgs/${orgId}/cards/${cardId}/sale`
-  const { data: sale, error, reload } = useLoad(() => api<Sale>('GET', salePath), [api, salePath])
+  const { data: sale, error, refreshError, reload } = useLoad(() => api<Sale>('GET', salePath), [api, salePath])
   // Wrapped, so "no address on file" (an empty response) is told apart from "still loading".
-  const { data: shipFrom, error: addressError, reload: reloadAddress } = useLoad(
+  const { data: shipFrom, error: addressError, refreshError: addressRefreshError, reload: reloadAddress } = useLoad(
     () => api<ShipAddress | null>('GET', apiPath`/api/orgs/${orgId}/ship-address`).then((address) => ({ address })),
     [api, orgId],
   )
-  const { data: status, reload: reloadStatus } = useLoad(
+  const { data: status, refreshError: statusRefreshError, reload: reloadStatus } = useLoad(
     () => api<CardStatus>('GET', apiPath`/api/orgs/${orgId}/cards/${cardId}/status`),
     [api, orgId, cardId],
   )
@@ -152,13 +153,14 @@ export function OfferPanel({
     setConfirming(null)
     try {
       await api(method, path, body)
-      reload()
-      reloadStatus()
-      onChange?.()
     } catch (e) {
       setActionError(message(e))
     } finally {
       setBusy(false)
+      // After a refusal too: it usually means the sale moved on, and the panel must show where it is now.
+      reload()
+      reloadStatus()
+      onChange?.()
     }
   }
 
@@ -343,6 +345,14 @@ export function OfferPanel({
       {listing && (listing.status === 'WITHDRAWN' || listing.status === 'EXPIRED') && (
         <p className="muted small">Your last posting was {listing.status.toLowerCase()}.</p>
       )}
+      <RefreshError
+        message={refreshError ?? statusRefreshError ?? addressRefreshError}
+        onRetry={() => {
+          reload()
+          reloadStatus()
+          reloadAddress()
+        }}
+      />
       {addressError && <p className="error" role="alert">Couldn't load your shipping address: {addressError}</p>}
       {actionError && <p className="error" role="alert">{actionError}</p>}
     </section>
