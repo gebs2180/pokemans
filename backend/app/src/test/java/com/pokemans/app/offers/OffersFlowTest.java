@@ -165,6 +165,7 @@ class OffersFlowTest {
         api.postJson("/api/orgs/" + secondOrg + "/deals/" + listingId + "/received", "{}", second).andExpect(status().isNotFound());
         api.postJson(paid, "{\"pricePaid\":" + price + "}", first).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail", containsString("arrived first")));
+        shipped(listingId);
         api.postJson(received, "{}", first).andExpect(status().isCreated())
                 .andExpect(jsonPath("$[0].outcome.type").value("RECEIVED"))
                 .andExpect(jsonPath("$[0].progress.stage").value("ARRIVED"))
@@ -389,6 +390,7 @@ class OffersFlowTest {
         address(buyerOrg, buyer, "Careful Buyer");
         api.postJson(accept(buyerOrg, listingId), "", buyer).andExpect(status().isOk());
 
+        shipped(listingId);
         String returned = "/api/orgs/" + buyerOrg + "/deals/" + listingId + "/returned";
         api.postJson(returned, "{\"reason\":\"TOO_LOW_A_GRADE\"}", buyer).andExpect(status().isBadRequest());
         api.postJson(returned, "{\"reason\":\"DOES_NOT_MATCH_PHOTOS\",\"note\":\"crease not in the photos\"}", buyer)
@@ -545,6 +547,7 @@ class OffersFlowTest {
 
         String listing = "/api/orgs/" + orgId + "/listings/" + listingId;
         api.postJson(listing + "/card-back", "", seller).andExpect(status().isConflict());
+        shipped(listingId);
         String returned = "/api/orgs/" + buyerOrg + "/deals/" + listingId + "/returned";
         api.postJson(returned, "{\"reason\":\"DOES_NOT_MATCH_PHOTOS\",\"note\":\"crease not in the photos\"}", buyer).andExpect(status().isCreated())
                 .andExpect(jsonPath("$[0].payTo").isEmpty()) // nothing is owed any more
@@ -603,6 +606,7 @@ class OffersFlowTest {
         address(buyerOrg, buyer, "Suspicious Buyer");
         api.postJson(accept(buyerOrg, listingId), "", buyer).andExpect(status().isOk());
 
+        shipped(listingId);
         String returned = "/api/orgs/" + buyerOrg + "/deals/" + listingId + "/returned";
         api.postJson(returned, "{\"reason\":\"NOT_GENUINE\"}", buyer).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail", containsString("isn't genuine")));
@@ -847,6 +851,7 @@ class OffersFlowTest {
         api.postJson(cancel, "{\"reason\":\"x\"}", api.admin()).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail", containsString("void the offer")));
         api.postJson(accept(buyerOrg, listingId), "", buyer).andExpect(status().isOk());
+        shipped(listingId);
         api.postJson("/api/orgs/" + buyerOrg + "/deals/" + listingId + "/received", "{}", buyer).andExpect(status().isCreated());
         api.postJson(cancel, "{\"reason\":\"x\"}", api.admin()).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail", containsString("received")));
@@ -866,11 +871,13 @@ class OffersFlowTest {
         api.postJson(accept(buyerOrg, kept), "", buyer).andExpect(status().isOk());
         List<Number> prices = JsonPath.read(api.get("/api/orgs/" + buyerOrg + "/deals", buyer).andReturn().getResponse()
                 .getContentAsString(), "$[?(@.listingId == '" + kept + "')].offer.price");
+        shipped(kept);
         api.postJson("/api/orgs/" + buyerOrg + "/deals/" + kept + "/received", "{}", buyer).andExpect(status().isCreated());
         api.postJson("/api/orgs/" + buyerOrg + "/deals/" + kept + "/paid", "{\"pricePaid\":" + prices.getFirst() + "}", buyer)
                 .andExpect(status().isCreated());
         String sentBack = postedCard("Vaporeon", 300);
         api.postJson(accept(buyerOrg, sentBack), "", buyer).andExpect(status().isOk());
+        shipped(sentBack);
         api.postJson("/api/orgs/" + buyerOrg + "/deals/" + sentBack + "/returned", "{\"reason\":\"NOT_GENUINE\",\"note\":\"fails the light test\"}", buyer)
                 .andExpect(status().isCreated());
         String pulled = postedCard("Jolteon", 300);
@@ -926,6 +933,7 @@ class OffersFlowTest {
         assertThat(api.get("/api/admin/deals/awaiting-label", api.admin()).andReturn().getResponse().getContentAsString())
                 .doesNotContain(listingId);
 
+        shipped(listingId);
         // Paying less than the firm price needs a reason.
         api.postJson(received, "{}", buyer).andExpect(status().isCreated());
         String paid = "/api/orgs/" + buyerOrg + "/deals/" + listingId + "/paid";
@@ -934,6 +942,30 @@ class OffersFlowTest {
         api.postJson(paid, "{\"pricePaid\":" + (price - 5) + ",\"note\":\"seller agreed a discount for a soft corner\"}", buyer)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$[0].progress.paidNote").value("seller agreed a discount for a soft corner"));
+    }
+
+    @Test
+    void aLabelledCardCantArriveOrGoBackUntilTheSellerShipsItButTheAdminCanRecordIt() throws Exception {
+        String listingId = postedCard("Umbreon", 300);
+        JwtRequestPostProcessor buyer = buyer("Hasty Buyer");
+        String buyerOrg = lastBuyerOrg;
+        address(buyerOrg, buyer, "Hasty Buyer");
+        api.postJson(accept(buyerOrg, listingId), "", buyer).andExpect(status().isOk())
+                .andExpect(jsonPath("$.deals[0].label.trackingCode").isNotEmpty());
+
+        String deal = "/api/orgs/" + buyerOrg + "/deals/" + listingId;
+        String notGenuine = "{\"reason\":\"NOT_GENUINE\",\"note\":\"x\"}";
+        api.postJson(deal + "/received", "{}", buyer).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail", containsString("hasn't said this card shipped")));
+        api.postJson(deal + "/returned", notGenuine, buyer).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail", containsString("hasn't said this card shipped")));
+        api.get("/api/orgs/" + buyerOrg + "/deals", buyer).andExpect(jsonPath("$[0].outcome").isEmpty());
+
+        // The buyer has it although the seller never tapped shipped: the admin records it, saying how they know.
+        String byHand = "/api/admin/deals/" + listingId + "/received?buyerOrgId=" + buyerOrg;
+        api.postJson(byHand, "{}", api.admin()).andExpect(status().isBadRequest());
+        api.postJson(byHand, "{\"note\":\"the buyer sent a photo of it\"}", api.admin()).andExpect(status().isCreated());
+        api.get("/api/orgs/" + buyerOrg + "/deals", buyer).andExpect(jsonPath("$[0].progress.stage").value("ARRIVED"));
     }
 
     @Test
@@ -1199,6 +1231,7 @@ class OffersFlowTest {
         JwtRequestPostProcessor buyer = buyer("Vendor " + UUID.randomUUID());
         address(lastBuyerOrg, buyer, "Vendor");
         api.postJson(accept(lastBuyerOrg, listing), "", buyer).andExpect(status().isOk());
+        shipped(listing);
         api.postJson("/api/orgs/" + lastBuyerOrg + "/deals/" + listing + "/returned", "{\"reason\":\"DOES_NOT_MATCH_PHOTOS\",\"note\":\"crease\"}", buyer)
                 .andExpect(status().isCreated());
         String mine = "$[?(@.label == 'Coming back')].need";
@@ -1246,6 +1279,11 @@ class OffersFlowTest {
     }
 
     /** A priced card, offered and posted to buyers, with the seller's address on file. Returns the listing id. */
+    /** The seller says it shipped, which the buyer's own arrival or return waits for. */
+    private void shipped(String listingId) throws Exception {
+        api.postJson("/api/orgs/" + orgId + "/listings/" + listingId + "/shipped", "", seller).andExpect(status().isOk());
+    }
+
     private String postedCard(String name, int top) throws Exception {
         String card = pricedCard(name, top);
         String offerId = TestApi.read(api.postJson(offers(card), "", seller).andExpect(status().isCreated()), "$.id");

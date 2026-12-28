@@ -422,6 +422,8 @@ export function DealsPage() {
       {data?.map((deal) => {
         // The timeline carries the tracking number, so the label line below leaves it out when there is one.
         const showTimeline = !deal.cancelled && !!deal.progress && ['SOLD', 'SHIPPED', 'ARRIVED', 'PAID'].includes(deal.progress.stage)
+        // The seller can say they got paid before the arrival is recorded: nothing is owed from then on.
+        const settled = !!deal.progress?.paidAt || !!deal.progress?.confirmedAt
         return (
         <section key={deal.listingId} className="panel">
           <div className="listing-top">
@@ -434,17 +436,20 @@ export function DealsPage() {
           <p className="small">
             Bought for {money(deal.offer.price)} on {shortDate(deal.acceptedAt)} from {deal.seller.orgName ?? 'a seller'}
             .
-            {!deal.cancelled && !deal.outcome && ` Pay them directly, within ${days(policy.payWithinDays)} of it arriving as shown. Rawmark doesn't handle the money.`}
+            {!deal.cancelled && !deal.outcome && !settled && ` Pay them directly, within ${days(policy.payWithinDays)} of it arriving as shown. Rawmark doesn't handle the money.`}
           </p>
+          {!deal.cancelled && !deal.outcome && deal.progress?.confirmedAt && (
+            <p className="small">The seller confirmed they got paid, so you owe nothing more.</p>
+          )}
           {deal.payTo ? (
-            !deal.progress?.paidAt && (
+            !settled && (
               <p className="small">
                 Pay them by <strong>{PAYMENT_METHOD[deal.payTo.method]}</strong>: <strong>{deal.payTo.handle}</strong>
               </p>
             )
           ) : (
             !deal.cancelled &&
-            !deal.progress?.paidAt &&
+            !settled &&
             deal.outcome?.type !== 'RETURNED' && <p className="muted small">The seller hasn't said how to pay them yet: check back here, or contact us if it's been a while.</p>
           )}
           {showTimeline && (
@@ -461,8 +466,8 @@ export function DealsPage() {
           )}
           {deal.cancelled ? (
             <p className="alert alert-danger">
-              We cancelled this deal on {shortDate(deal.cancelled.at)}: {deal.cancelled.reason}. You don't pay for
-              it, and its label isn't billed to you.
+              We cancelled this deal on {shortDate(deal.cancelled.at)}: {deal.cancelled.reason}. You don't owe
+              anything for it, and its label isn't billed to you. If you already paid the seller, contact us.
             </p>
           ) : deal.label ? (
             <p className="alert alert-info small">
@@ -493,7 +498,9 @@ export function DealsPage() {
           ) : deal.cancelled ? null : deal.label && deal.progress?.stage !== 'SOLD' ? (
             <ArrivalForm path={apiPath`/api/orgs/${orgId}/deals/${deal.listingId}`} onSaved={reload} />
           ) : (
-            <p className="muted small">Once the seller has shipped it, you can record here how it arrived.</p>
+            <p className="muted small">
+              Once the seller has shipped it, you can record here how it arrived. Already have it? Contact us and we'll record it for you.
+            </p>
           )}
         </section>
         )
@@ -510,14 +517,15 @@ function DealOutcome({ deal, path, onSaved }: { deal: Deal; path: string; onSave
   return (
     <>
       {outcome?.type === 'RECEIVED' && (
-        <div className={progress?.paidAt ? 'alert alert-success' : 'alert alert-info'}>
+        <div className={progress?.paidAt || progress?.confirmedAt ? 'alert alert-success' : 'alert alert-info'}>
           <p>Arrived on {date(outcome.recordedAt)}.</p>
           {progress?.paidAt ? (
             <p>
               You recorded paying {money(progress.pricePaid)} on {date(progress.paidAt)}.
             </p>
           ) : (
-            progress?.payBy && (
+            progress?.payBy &&
+            !progress.confirmedAt && (
               <p>
                 Pay {money(deal.offer.price)} by <strong>{date(progress.payBy)}</strong>.
               </p>
@@ -533,7 +541,11 @@ function DealOutcome({ deal, path, onSaved }: { deal: Deal; path: string; onSave
           {progress?.stage === 'BACK' ? (
             <p className="small">The seller has it back.</p>
           ) : (
-            <p className="small">Send it back tracked, at your cost, within {days(policy.payWithinDays)} of it arriving. You don't pay for it. Zach looks at every return.</p>
+            <p className="small">Send it back tracked, at your cost, within {days(policy.payWithinDays)} of it arriving.{' '}
+              {progress?.confirmedAt
+                ? "The seller said they got paid. Rawmark doesn't handle the money, so contact us about getting it back."
+                : "You don't pay for it."}{' '}
+              Zach looks at every return.</p>
           )}
         </div>
       )}
@@ -549,7 +561,9 @@ function DealOutcome({ deal, path, onSaved }: { deal: Deal; path: string; onSave
           From Zach, {date(progress.review.at)}: {progress.review.reason}
         </p>
       )}
-      {outcome?.type === 'RECEIVED' && !progress?.paidAt && <PaidForm path={path} price={deal.offer.price} onSaved={onSaved} />}
+      {outcome?.type === 'RECEIVED' && !progress?.paidAt && (
+        <PaidForm path={path} price={deal.offer.price} confirmed={!!progress?.confirmedAt} onSaved={onSaved} />
+      )}
     </>
   )
 }
@@ -559,8 +573,9 @@ function DealOutcome({ deal, path, onSaved }: { deal: Deal; path: string; onSave
  *
  * @param path the deal's API path
  * @param price the firm price: paying anything else needs a reason
+ * @param confirmed the seller already said they got paid, so recording the price is optional
  */
-export function PaidForm({ path, price, onSaved }: { path: string; price: number; onSaved: () => void }) {
+export function PaidForm({ path, price, confirmed = false, onSaved }: { path: string; price: number; confirmed?: boolean; onSaved: () => void }) {
   const api = useApi()
   const [paid, setPaid] = useState(String(price))
   const [note, setNote] = useState('')
@@ -590,7 +605,8 @@ export function PaidForm({ path, price, onSaved }: { path: string; price: number
 
   return (
     <form onSubmit={save} className="form" aria-describedby={formError.describedBy}>
-      <h3>Once you've paid</h3>
+      <h3>{confirmed ? 'Record what you paid (optional)' : "Once you've paid"}</h3>
+      {confirmed && <p className="small">The seller already has the money. This only keeps the price for the record.</p>}
       <Field label="Price paid ($)" hint={differs ? `That's not the ${money(price)} offer: say why in the note.` : undefined}>
         {(control) => (
           <MoneyInput
@@ -637,7 +653,7 @@ export function PaidForm({ path, price, onSaved }: { path: string; price: number
         </div>
       ) : (
         <div className="actions">
-          <button type="submit">I've paid</button>
+          <button type="submit">{confirmed ? 'Record the price' : "I've paid"}</button>
         </div>
       )}
       {formError.message}

@@ -336,7 +336,8 @@ export function OfferPanel({
         <p className="alert alert-danger">
           We cancelled the sale
           {listing.undone && ` on ${shortDate(listing.undone.at)}: ${listing.undone.reason}`}. Don't ship the card, and
-          don't use its label. If you already shipped it, tell us and we'll help get it back.
+          don't use its label. If you already shipped it, tell us and we'll help get it back. If the buyer
+          already paid you, contact us about settling that.
         </p>
       )}
       {listing && (listing.status === 'WITHDRAWN' || listing.status === 'EXPIRED') && (

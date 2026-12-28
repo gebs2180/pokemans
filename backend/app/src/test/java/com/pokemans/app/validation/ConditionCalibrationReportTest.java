@@ -60,6 +60,7 @@ class ConditionCalibrationReportTest {
         Posted card = market.posted(seller, name);
         Buyer buyer = market.buyer();
         api.postJson(TestMarket.accept(buyer, card), "", buyer.who()).andExpect(status().isOk());
+        market.shipped(seller, card.listingId());
         api.postJson("/api/orgs/" + buyer.orgId() + "/deals/" + card.listingId() + "/received", "{}", buyer.who())
                 .andExpect(status().isCreated());
         return new Deal(buyer, card);

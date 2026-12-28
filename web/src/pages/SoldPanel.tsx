@@ -213,8 +213,11 @@ export function SoldPanel({
         {stage === 'RETURNED' && (
           <>
             <p className="small">
-              <strong>What happens next:</strong> they send it back to you, tracked and at their cost, and they don't pay for it. Zach
-              looks at every return, from the photos and what each of you says.
+              <strong>What happens next:</strong> they send it back to you, tracked and at their cost
+              {progress?.confirmedAt
+                ? ". You said you got paid, and Rawmark doesn't handle the money, so contact us about settling that. "
+                : ", and they don't pay for it. "}
+              Zach looks at every return, from the photos and what each of you says.
               {listing.outcome?.returnedReason === 'NOT_GENUINE' && " Because they say it isn't genuine, it can't get a new offer until he has."}
             </p>
             {confirming === 'back' ? (

@@ -20,6 +20,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.http.HttpStatus;
@@ -45,15 +46,18 @@ class Shipping {
     private final Optional<ShippingProvider> provider;
     private final ShippingProperties properties;
     private final CurrentUser currentUser;
+    private final ApplicationEventPublisher announcer;
 
     Shipping(ShipAddressRepository addresses, ShippingLabelRepository labels, LabelRefundRepository refunds,
-             Optional<ShippingProvider> provider, ShippingProperties properties, CurrentUser currentUser) {
+             Optional<ShippingProvider> provider, ShippingProperties properties, CurrentUser currentUser,
+             ApplicationEventPublisher announcer) {
         this.addresses = addresses;
         this.labels = labels;
         this.refunds = refunds;
         this.provider = provider;
         this.properties = properties;
         this.currentUser = currentUser;
+        this.announcer = announcer;
     }
 
     @Transactional(readOnly = true)
@@ -104,7 +108,7 @@ class Shipping {
     /**
      * Buys the label for a taken card, once. Joins the caller's transaction ({@code DealService.buyLabel}, under the
      * card's listing lock), which starts after the accept's own has committed, so a provider failure never undoes the
-     * sale: the label can be bought again. The provider is called with that transaction and the lock held.
+     * sale: the label can be bought again. A new label is announced as {@link DealStepRecorded.Step#LABELLED}. The provider is called with that transaction and the lock held.
      *
      * @throws ResponseStatusException 503 with no provider set up, 502 when the provider fails
      */
@@ -130,7 +134,10 @@ class Shipping {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                     "We couldn't buy the shipping label just now. Try again later; we've been told.");
         }
-        return labels.save(new ShippingLabel(listingId, buyerOrgId, from.getId(), to.getId(), bought, insuredValue));
+        // Flushed, so a label the database refuses is never announced.
+        ShippingLabel label = labels.saveAndFlush(new ShippingLabel(listingId, buyerOrgId, from.getId(), to.getId(), bought, insuredValue));
+        announcer.publishEvent(new DealStepRecorded(listingId, DealStepRecorded.Step.LABELLED, label.getCreatedAt()));
+        return label;
     }
 
     /** What went wrong, without the provider's answer: a RestClient exception's message carries the response body. */

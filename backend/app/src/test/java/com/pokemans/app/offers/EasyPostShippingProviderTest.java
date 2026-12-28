@@ -20,11 +20,14 @@ import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 /** The EasyPost adapter against the published shipment and buy response shapes (docs.easypost.com). */
 class EasyPostShippingProviderTest {
@@ -205,6 +208,21 @@ class EasyPostShippingProviderTest {
             server.stop(0);
         }
         assertThat(requests).containsExactly("GET /v2/shipments/listing-1");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {400, 401, 403, 408, 429, 500, 503})
+    void anythingButNotFoundFromTheLookUpBuysNothing(int status) {
+        // Only a definite "not found" says no label was bought before: any other answer must fail, or a retry buys a second one.
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("https://ep.test/v2/shipments/listing-1")).andExpect(method(HttpMethod.GET))
+                .andRespond(withStatus(HttpStatus.valueOf(status)));
+
+        // The mock server fails any request beyond the look-up with an AssertionError, which isn't a RuntimeException.
+        assertThatThrownBy(() -> new EasyPostShippingProvider(CONFIG, builder).buy(FROM, TO, PARCEL, BigDecimal.TEN, "listing-1"))
+                .isInstanceOf(RestClientResponseException.class);
+        server.verify();
     }
 
     @Test
