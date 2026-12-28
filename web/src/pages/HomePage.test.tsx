@@ -214,10 +214,12 @@ describe('Home', () => {
       ...seller(),
       '/api/me': me('COLLECTOR', { memberships: [declined], selfServe: true }),
       '/api/me/selling': selling({ status: 'DECLINED', orgId: 'org1', note: 'US sellers only for now.' }),
+      '/api/me/buying': { status: 'NOT_STARTED', orgId: null, orgName: null, appliedAt: null, decidedAt: null, note: null, terms: { version: 'v', text: 't', sha256: 's' } },
     })
     page('/')
     expect(await screen.findByText("We couldn't take you on as a seller.")).toBeInTheDocument()
     expect(await screen.findByText(/Why: US sellers only for now\./)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Start buying/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add card' })).not.toBeInTheDocument()
   })
 

@@ -21,6 +21,8 @@ interface CardCollectionRepository extends JpaRepository<CardCollection, UUID> {
 
     List<CardCollection> findByOrgIdOrderByCreatedAtDesc(UUID orgId);
 
+    long countByOrgId(UUID orgId);
+
     Optional<CardCollection> findByIdAndOrgId(UUID id, UUID orgId);
 }
 

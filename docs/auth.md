@@ -51,7 +51,8 @@ once; later ones wait for the admin under **Admin → Seller waitlist** (`/admin
 who was answered lately, with email and sign-up time. The admin admits one or several at once, or declines one with a
 reason; each answer emails the person once (`SELLER_DECISION`), and answering twice is a 409. A decline is final for that
 account: it keeps its org, so signing up again is a 409, and the page says to write to us. (Only if the admin ends
-its membership can the login sign up again, and then it always waits for the admin.) A waiting or declined org
+its membership can the login sign up again, and then it always waits for the admin.) A declined seller can't ask to buy
+either (403), unless the login also belongs to an org that was invited or admitted. A waiting or declined org
 can't add cards or upload photos (403: "You're on the waitlist; we'll email you when you're in"), and its home page says
 where it stands. Requests and answers are append-only (`seller_application`, `seller_decision`, V46), like the buyer
 requests.

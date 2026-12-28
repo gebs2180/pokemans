@@ -232,6 +232,48 @@ class SellerSignupTest {
         api.postJson("/api/admin/sellers/" + UUID.randomUUID() + "/admit", "", api.admin()).andExpect(status().isNotFound());
     }
 
+    private static final String BUY = "{\"name\":\"Sam buys\",\"version\":\"" + Consents.BUYER_TERMS_VERSION + "\",\"shipTo\":"
+            + com.pokemans.app.TestMarket.SHIP_TO + "}";
+
+    @Test
+    void aDeclinedSellerCantAskToBuyUnlessAnotherOrgLetThemIn() throws Exception {
+        signUp(person(), "ADMITTED");
+        signUp(person(), "ADMITTED");
+        JwtRequestPostProcessor who = person();
+        String request = waitingRequest(signUp(who, "WAITING"));
+        api.postJson("/api/admin/sellers/" + request + "/decline", "{\"note\":\"Not now.\"}", api.admin()).andExpect(status().isOk());
+
+        api.postJson("/api/me/buying", BUY, who)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.detail").value(Buying.DECLINED_SELLER));
+        // Nothing of the request is kept.
+        api.get("/api/me/buying", who).andExpect(jsonPath("$.status").value("NOT_STARTED"));
+        api.get("/api/me", who).andExpect(jsonPath("$.memberships.length()").value(1));
+
+        // Invited into another org since: that one is in good standing, so they may ask.
+        String invitedOrg = TestApi.read(api.postJson("/api/admin/orgs", "{\"name\":\"Shop\",\"type\":\"COLLECTOR\"}", api.admin()), "$.id");
+        String token = TestApi.read(api.postJson("/api/admin/orgs/" + invitedOrg + "/invites", "{}", api.admin()), "$.token");
+        api.postJson("/api/invites/" + token + "/accept", "", who).andExpect(status().isOk());
+        api.postJson("/api/me/buying", BUY, who).andExpect(status().isCreated());
+    }
+
+    @Test
+    void aSellerDeclinedAfterAskingToBuyCantAskAgain() throws Exception {
+        signUp(person(), "ADMITTED");
+        signUp(person(), "ADMITTED");
+        JwtRequestPostProcessor who = person();
+        String request = waitingRequest(signUp(who, "WAITING"));
+        String buyerOrg = TestApi.read(api.postJson("/api/me/buying", BUY, who).andExpect(status().isCreated()), "$.orgId");
+        String buying = jdbc.queryForObject("select id::text from buyer_application where org_id = ?::uuid", String.class, buyerOrg);
+        api.postJson("/api/admin/buyers/" + buying + "/decline", "{\"note\":\"No.\"}", api.admin()).andExpect(status().isOk());
+        api.postJson("/api/admin/sellers/" + request + "/decline", "{\"note\":\"No.\"}", api.admin()).andExpect(status().isOk());
+
+        // The buyer org they already have doesn't count as good standing.
+        api.postJson("/api/me/buying", BUY, who)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.detail").value(Buying.DECLINED_SELLER));
+    }
+
     @Test
     void selfServeSellersShareOneDailyCardCapAndInvitedOnesDont() throws Exception {
         JwtRequestPostProcessor one = person();

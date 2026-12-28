@@ -55,7 +55,7 @@ class RecognitionFlowTest {
             if (calls.incrementAndGet() == 1 || failNext.getAndSet(false)) {
                 throw new IllegalStateException("overloaded");
             }
-            return new Reading("Metagross δ", "11", 113, "en", false, Variant.HOLO, 2005, null, null, "fake-1", Map.of("ok", true));
+            return new Reading("Metagross δ", "11", 113, "en", false, Variant.HOLO, 2005, null, "glare over the name", "fake-1", Map.of("ok", true));
         }
     }
 
@@ -116,7 +116,14 @@ class RecognitionFlowTest {
                 .andExpect(jsonPath("$.reading.status").value("PENDING"));
 
         runReader(); // the outage: retried later
-        api.get(identification, api.admin()).andExpect(jsonPath("$.reading.status").value("PENDING"));
+        api.get(identification, api.admin())
+                .andExpect(jsonPath("$.reading.status").value("PENDING"))
+                .andExpect(jsonPath("$.reading.error").value(org.hamcrest.Matchers.containsString("overloaded")));
+        // The collector sees that it's still being read, not what went wrong inside.
+        api.get(identification, collector)
+                .andExpect(jsonPath("$.reading.status").value("PENDING"))
+                .andExpect(jsonPath("$.reading.error").isEmpty())
+                .andExpect(jsonPath("$.reading.reader").isEmpty());
         runReader();
 
         api.get(identification, api.admin())
@@ -140,6 +147,18 @@ class RecognitionFlowTest {
                         "select catalog_card_id::text from card_identification where card_item_id = ?::uuid and status = 'SUGGESTED' order by confidence desc limit 1",
                         String.class, cardId)));
 
+        // The reader's name and notes, and why a suggestion was made, are the admin's.
+        api.get(identification, api.admin())
+                .andExpect(jsonPath("$.reading.reader").value("FAKE_READER"))
+                .andExpect(jsonPath("$.reading.notes").value("glare over the name"));
+        api.get(identification, collector)
+                .andExpect(jsonPath("$.reading.status").value("DONE"))
+                .andExpect(jsonPath("$.reading.name").value("Metagross δ"))
+                .andExpect(jsonPath("$.reading.reader").isEmpty())
+                .andExpect(jsonPath("$.reading.notes").isEmpty())
+                .andExpect(jsonPath("$.suggestions.length()").value(2))
+                .andExpect(jsonPath("$.suggestions[0].note").isEmpty());
+
         // Reading again is admin-only, and the admin waits for the answer.
         String readAgain = "/api/admin/orgs/" + orgId + "/cards/" + cardId + "/readings";
         api.postJson(readAgain, "", collector).andExpect(status().isForbidden());
@@ -155,5 +174,12 @@ class RecognitionFlowTest {
                 .andExpect(jsonPath("$.reading.status").value("PENDING"));
         runReader();
         api.get(identification, api.admin()).andExpect(jsonPath("$.reading.status").value("DONE"));
+
+        // A reading given up on: the admin sees the reader's error, the collector a plain sentence.
+        jdbc.update("update card_reading set status = 'FAILED', last_error = 'overloaded' where card_item_id = ?::uuid", cardId);
+        api.get(identification, api.admin()).andExpect(jsonPath("$.reading.error").value("overloaded"));
+        api.get(identification, collector)
+                .andExpect(jsonPath("$.reading.status").value("FAILED"))
+                .andExpect(jsonPath("$.reading.error").value(CatalogController.READING_FAILED));
     }
 }

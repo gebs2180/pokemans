@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { useApi, type BuyingState, type Me } from '../api'
 import { useLoad } from '../useLoad'
+import { declinedAsSeller } from '../useOrg'
 
 /** Where the person stands on buying, or null while it loads or if that fails: these links are a convenience, never a gate. */
 function useBuyingState() {
@@ -27,7 +28,7 @@ export function StartBuyingLink() {
 export function HomeBuying({ me, soleSeller }: { me: Me; soleSeller: boolean }) {
   const state = useBuyingState()
   if (!state || me.memberships.length === 0) return null
-  if (state.status === 'NOT_STARTED') return <StartBuyingLink />
+  if (state.status === 'NOT_STARTED') return declinedAsSeller(me) ? null : <StartBuyingLink />
   if (!soleSeller || !state.orgId) return null
   const org = `/orgs/${state.orgId}`
   return (

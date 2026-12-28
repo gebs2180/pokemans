@@ -52,7 +52,10 @@ class OutcomeController {
     record Verify(@NotNull OutcomeVerification.Status status, @Size(max = 2000) String note) {
     }
 
-    /** @param status UNVERIFIED until the admin checks the cert, then the latest check */
+    /**
+     * @param status           UNVERIFIED until the admin checks the cert, then the latest check
+     * @param verificationNote the admin's note on that check: null for members
+     */
     record OutcomeView(UUID id, UUID orgId, UUID cardId, String cardLabel, GradeOutcome.Source source, Grader grader,
                        String certNumber, BigDecimal grade, String gradeLabel, LocalDate gradedOn, String status,
                        String verificationNote, String lookupUrl, Instant createdAt) {
@@ -142,10 +145,11 @@ class OutcomeController {
                 .collect(Collectors.toMap(OutcomeVerification::getOutcomeId, Function.identity(), (newer, older) -> newer));
     }
 
-    private static OutcomeView view(GradeOutcome o, String cardLabel, OutcomeVerification check) {
+    private OutcomeView view(GradeOutcome o, String cardLabel, OutcomeVerification check) {
         return new OutcomeView(o.getId(), o.getOrgId(), o.getCardItemId(), cardLabel, o.getSource(), o.getGrader(),
                 o.getCertNumber(), o.getGrade(), o.getGradeLabel(), o.getGradedOn(),
-                check == null ? "UNVERIFIED" : check.getStatus().name(), check == null ? null : check.getNote(),
+                check == null ? "UNVERIFIED" : check.getStatus().name(),
+                check == null || !currentUser.isAdmin() ? null : check.getNote(),
                 o.getGrader().lookupUrl(o.getCertNumber()), o.getCreatedAt());
     }
 

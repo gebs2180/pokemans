@@ -92,7 +92,14 @@ class CatalogFlowTest {
                 .andExpect(jsonPath("$.history.length()").value(2));
 
         api.get("/api/orgs/" + orgId + "/cards/" + cardId + "/identification", collector)
-                .andExpect(jsonPath("$.current.card.edition").value("SHADOWLESS"));
+                .andExpect(jsonPath("$.current.card.edition").value("SHADOWLESS"))
+                // The reviewer's note, and who they are, stay with the admin.
+                .andExpect(jsonPath("$.current.note").isEmpty())
+                .andExpect(jsonPath("$.current.createdBy").isEmpty())
+                .andExpect(jsonPath("$.history[0].note").isEmpty());
+        api.get("/api/orgs/" + orgId + "/cards/" + cardId + "/identification", api.admin())
+                .andExpect(jsonPath("$.current.note").value("No drop shadow"))
+                .andExpect(jsonPath("$.current.createdBy").isNotEmpty());
         api.get("/api/orgs/" + orgId + "/cards/" + cardId + "/identification", api.user("auth0|catalog-outsider", List.of()))
                 .andExpect(status().isNotFound());
     }

@@ -53,6 +53,12 @@ public class OrgAccess {
         return org;
     }
 
+    /** Whether the user is a member of the org now. No access check. */
+    @Transactional(readOnly = true)
+    public boolean isMember(UUID orgId, UUID userId) {
+        return memberships.findByOrgIdAndUserId(orgId, userId).isPresent();
+    }
+
     /** Whether one login is a member of both orgs, so a sale between them would be a person selling to themself. */
     @Transactional(readOnly = true)
     public boolean shareMember(UUID orgId, UUID otherOrgId) {
