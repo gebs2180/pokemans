@@ -66,6 +66,9 @@ class OfferStalenessTest {
     @Autowired
     private CurrentUser currentUser;
 
+    @Autowired
+    private OfferLimit limit;
+
     private TestApi api;
     private TestMarket market;
 
@@ -340,6 +343,6 @@ class OfferStalenessTest {
     /** The offer service with another maximum price. */
     private OfferService service(java.math.BigDecimal maxPrice) {
         return new OfferService(valuations, prices, offers, new OffersProperties(properties.offerValidFor(), properties.listingOpenFor(),
-                maxPrice, properties.showSoldPrices(), properties.repriceThreshold(), properties.rawSalesDays()), currentUser);
+                maxPrice, properties.showSoldPrices(), properties.repriceThreshold(), properties.rawSalesDays()), currentUser, limit);
     }
 }
