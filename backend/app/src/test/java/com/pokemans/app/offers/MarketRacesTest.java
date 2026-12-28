@@ -355,19 +355,54 @@ class MarketRacesTest {
         waitsForTheLock(cancelled, () -> adminStatus("/api/admin/deals/" + cancelled.listingId() + "/cancel"), 200);
     }
 
+    @Test
+    void aSaleAndANewAssessmentOfTheSameCardTakeTurns() throws Exception {
+        // The assessment is written first but not committed yet: the sale waits for it, then finds its offer out of date.
+        Posted reassessed = market.posted(seller, "Reassessed Mid Sale Alakazam");
+        Buyer late = market.buyer();
+        waitsFor(() -> assertThat(reassess(reassessed)).isEqualTo(201),
+                () -> code(TestMarket.accept(late, reassessed), "", late), 409);
+        assertThat(events(reassessed, "ACCEPTED")).isZero();
+        assertThat(events(reassessed, "VOIDED")).isEqualTo(1);
+
+        // The sale is first: the assessment waits, and the sale stands.
+        Posted sold = market.posted(seller, "Sold Mid Assessment Golem");
+        Buyer first = market.buyer();
+        waitsFor(() -> assertThat(code(TestMarket.accept(first, sold), "", first)).isEqualTo(200), () -> reassess(sold), 201);
+        assertThat(events(sold, "ACCEPTED")).isEqualTo(1);
+    }
+
+    private int reassess(Posted card) throws Exception {
+        return api.postJson("/api/admin/orgs/" + seller.orgId() + "/cards/" + card.cardId() + "/assessments",
+                "{\"distribution\":{\"8\":1.0},\"confidence\":\"A\",\"reason\":\"looked again\"}", api.admin())
+                .andReturn().getResponse().getStatus();
+    }
+
+    @FunctionalInterface
+    private interface Step {
+        void run() throws Exception;
+    }
+
     /** Holds the card's listing lock in another transaction, checks the call waits for it, then lets it through. */
     private void waitsForTheLock(Posted card, Callable<Integer> call, int expected) throws Exception {
+        waitsFor(() -> listingLock.lock(UUID.fromString(card.cardId())), call, expected);
+    }
+
+    /** Does the first step in a transaction kept open, checks the call waits for it, then commits and lets the call through. */
+    private void waitsFor(Step first, Callable<Integer> call, int expected) throws Exception {
         CountDownLatch held = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             Future<?> holder = pool.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(tx -> {
-                listingLock.lock(UUID.fromString(card.cardId()));
-                held.countDown();
                 try {
+                    first.run();
+                    held.countDown();
                     release.await(30, TimeUnit.SECONDS);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
                 }
             }));
             assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();

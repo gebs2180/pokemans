@@ -43,7 +43,7 @@ class PricingHealthcheckTest {
         when(catalog.identifiedCards()).thenReturn(List.of());
         PricingLock lock = mock(PricingLock.class);
         when(lock.run(any())).thenAnswer(inv -> ((Supplier<?>) inv.getArgument(0)).get());
-        when(snapshots.snapshotAll(TODAY)).thenReturn(new PriceSnapshotService.Result(TODAY, Map.of(), Map.of()));
+        when(snapshots.snapshotAll(TODAY)).thenReturn(new PriceSnapshotService.Result(TODAY, Map.of(), Map.of(), 0));
         PricingProperties properties = new PricingProperties("USD", 3, 12, null,
                 new PricingProperties.Ingestion(true, "0 30 6 * * *", Duration.ofDays(400)), null);
         PricingHealthcheck healthcheck = new PricingHealthcheck(url, (uri, body) -> pings.add(new Ping(uri, body)));
@@ -99,6 +99,19 @@ class PricingHealthcheckTest {
             assertThat(ping.uri()).isEqualTo(URI.create(URL + "/fail"));
             assertThat(ping.body()).contains("7 rows inserted")
                     .contains("1 mapped card(s) with no PokeTrace pull for 2+ days: Charizard (4 days)");
+        });
+    }
+
+    @Test
+    void failsARunWhoseCardsFailedToPrice() {
+        ingests(7);
+        PricingRefresh refresh = refresh(URL);
+        when(snapshots.snapshotAll(TODAY)).thenReturn(new PriceSnapshotService.Result(TODAY, Map.of(),
+                Map.of(UUID.randomUUID(), List.of("Failed: unreadable")), 1));
+        refresh.runOnce(TODAY);
+        assertThat(pings).singleElement().satisfies(ping -> {
+            assertThat(ping.uri()).isEqualTo(URI.create(URL + "/fail"));
+            assertThat(ping.body()).contains("7 rows inserted").contains("1 card(s) failed to price");
         });
     }
 

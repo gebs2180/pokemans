@@ -26,6 +26,8 @@ enum OfferRefusal {
     // Posting and buying.
     /** The offer's price moved more than the reprice threshold on today's prices. */
     PRICE_CHANGED,
+    /** The card's condition was assessed again after the offer was made. */
+    REASSESSED,
     /** The buyer has no address for cards to ship to. */
     NO_BUYER_ADDRESS
 }

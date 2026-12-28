@@ -184,6 +184,8 @@ class ConditionService {
      */
     @Transactional
     Optional<ConditionAssessment> rebuildSystemAssessment(UUID cardId) {
+        // Every write of an assessment takes the card's lock first: a sale of the card holds it while checking which one is current.
+        cardItems.lockForCapture(cardId);
         Optional<ConditionAssessment> current = assessments.findByCardItemIdAndIsCurrentTrue(cardId);
         if (current.isPresent() && current.get().getAuthorType() == ConditionAssessment.AuthorType.REVIEWER
                 && !Assessments.photosChanged(current.get(), cardItems.passedPhotos(cardId),
@@ -196,6 +198,7 @@ class ConditionService {
     /** Admin's explicit rebuild from predictions; replaces a reviewer assessment too. */
     @Transactional
     ConditionAssessment rebuildNow(UUID orgId, UUID cardId) {
+        cardItems.lockForCapture(cardId);
         requireCard(orgId, cardId);
         return build(cardId, assessments.findByCardItemIdAndIsCurrentTrue(cardId).orElse(null))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
@@ -265,6 +268,7 @@ class ConditionService {
     @Transactional
     ConditionAssessment reviewerAssessment(UUID orgId, UUID cardId, GradeDistribution distribution, Confidence confidence, String reason,
                                            boolean overrideCenteringCap) {
+        cardItems.lockForCapture(cardId);
         CardItems.CardItemRef card = requireCard(orgId, cardId);
         ConditionAssessment current = assessments.findByCardItemIdAndIsCurrentTrue(cardId).orElse(null);
         List<ProviderPrediction> all = predictions.findByCardItemIdOrderByCreatedAtDesc(cardId);
