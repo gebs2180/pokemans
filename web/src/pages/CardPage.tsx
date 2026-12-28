@@ -19,7 +19,7 @@ import {
 import { safeHref } from '../safeHref'
 import { useLoad, usePollBackoff } from '../useLoad'
 import { useOrg } from '../useOrg'
-import { Chip, Loading, PageError, StageChip } from '../ui'
+import { Chip, Loading, PageError, RefreshError, StageChip } from '../ui'
 import { IdentifyPanel } from './IdentifyPanel'
 import { OfferPanel } from './OfferPanel'
 import { ProvenancePanel } from './ProvenancePanel'
@@ -51,7 +51,7 @@ export function CardPage() {
   const { orgId = '', cardId = '' } = useParams()
   const api = useApi()
   const navigate = useNavigate()
-  const { data: card, error, reload } = useLoad(() => api<CardView>('GET', apiPath`/api/orgs/${orgId}/cards/${cardId}`), [api, orgId, cardId])
+  const { data: card, error, refreshError, reload } = useLoad(() => api<CardView>('GET', apiPath`/api/orgs/${orgId}/cards/${cardId}`), [api, orgId, cardId])
   const location = useLocation()
   const [busy, setBusy] = useState<Side | null>(null)
   const [step, setStep] = useState<UploadStep>('UPLOADING')
@@ -138,6 +138,7 @@ export function CardPage() {
         </button>
       </p>
       <h1>{card.label}</h1>
+      <RefreshError message={refreshError} onRetry={reload} />
       {starting && (
         <p className="alert alert-info" role="status">
           {card.missingSides.includes('FRONT')
@@ -314,7 +315,7 @@ function StatusLine({
   onSettled?: () => void
 }) {
   const api = useApi()
-  const { data, reload } = useLoad(() => api<CardStatus>('GET', apiPath`/api/orgs/${orgId}/cards/${cardId}/status`), [api, orgId, cardId])
+  const { data, refreshError, reload } = useLoad(() => api<CardStatus>('GET', apiPath`/api/orgs/${orgId}/cards/${cardId}/status`), [api, orgId, cardId])
   const working = data != null && WORKING_ON_IT.has(data.stage)
   const gaveUp = usePollBackoff(working, reload)
   // Once polling has seen the card move on from a working stage, the offer panel loads its status again.
@@ -332,6 +333,7 @@ function StatusLine({
   const deadline = deadlineText(data)
   return (
     <div className="status-line">
+      <RefreshError message={refreshError} onRetry={reload} />
       {data.identity && <IdentityExtras identity={data.identity} heading={heading} />}
       {data.condition && <LikelyGrade condition={data.condition} />}
       <p>
@@ -498,7 +500,7 @@ const STATUS_LABEL: Record<OutcomeView['status'], string> = {
 function GradedResult({ orgId, cardId, ready }: { orgId: string; cardId: string; ready: boolean }) {
   const api = useApi()
   const path = apiPath`/api/orgs/${orgId}/cards/${cardId}/outcomes`
-  const { data: outcomes, reload } = useLoad(() => api<OutcomeView[]>('GET', path), [api, path])
+  const { data: outcomes, refreshError, reload } = useLoad(() => api<OutcomeView[]>('GET', path), [api, path])
   const [grader, setGrader] = useState<Grader>('PSA')
   const [certNumber, setCertNumber] = useState('')
   const [grade, setGrade] = useState('')
@@ -531,6 +533,7 @@ function GradedResult({ orgId, cardId, ready }: { orgId: string; cardId: string;
   return (
     <section className="side">
       <h2>Graded result</h2>
+      <RefreshError message={refreshError} onRetry={reload} />
       {outcomes?.map((o) => (
         <p key={o.id} className={o.status === 'MISMATCH' ? 'warn' : o.status === 'VERIFIED' ? 'ok' : ''}>
           {o.grader} {o.grade ?? o.gradeLabel} · cert {o.certNumber} · {STATUS_LABEL[o.status]}

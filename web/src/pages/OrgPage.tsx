@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { apiPath, useApi, type BuyingState, type ConsentStatus, type ContainerSummary, type Me } from '../api'
-import { EmptyState, Loading, PageError } from '../ui'
+import { EmptyState, Loading, PageError, RefreshError } from '../ui'
 import { useFormError } from '../useFormError'
 import { useLoad } from '../useLoad'
 import { containerKind, soleOrg, useOrg } from '../useOrg'
@@ -110,7 +110,7 @@ function ConsentGate({
   accepted?: string
 }) {
   const api = useApi()
-  const { data, error, reload } = useLoad(() => api<ConsentStatus>('GET', apiPath`/api/orgs/${orgId}/consent`), [api, orgId])
+  const { data, error, refreshError, reload } = useLoad(() => api<ConsentStatus>('GET', apiPath`/api/orgs/${orgId}/consent`), [api, orgId])
   const [acceptError, setAcceptError] = useState<string | null>(null)
   const [readGuide, setReadGuide] = useState(false)
 
@@ -158,6 +158,7 @@ function ConsentGate({
   return (
     <>
       <h1>{title}</h1>
+      <RefreshError message={refreshError} onRetry={reload} />
       <p>{intro}</p>
       {/* Scrolls in its own box, so it takes keyboard focus to scroll. */}
       <pre className="terms" tabIndex={0} role="region" aria-label="Terms">

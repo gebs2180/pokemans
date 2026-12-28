@@ -14,7 +14,7 @@ import { CardPicker, PrintChoice, Thumb } from '../CardPicker'
 import { EDITION_LABEL, metaLine, VARIANT_LABEL, type PickedCard } from '../cardPick'
 import { message } from '../format'
 import { dollars } from '../policy'
-import { Loading } from '../ui'
+import { Loading, RefreshError } from '../ui'
 import { useLoad, usePoll } from '../useLoad'
 
 /** Why the collector searches, in their words. Which case gets the search is the server's IdentifyPolicy. */
@@ -63,7 +63,7 @@ export function IdentifyPanel({
   const [again, setAgain] = useState(false)
   // "Not my card": search instead of the suggestions. Not stored: the answer the collector gives is.
   const [searching, setSearching] = useState(false)
-  const { data, error, reload } = useLoad(
+  const { data, error, refreshError, reload } = useLoad(
     () => api<IdentifyView>('GET', apiPath`/api/orgs/${orgId}/cards/${cardId}/identify?again=${String(again)}`),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [api, orgId, cardId, again, photoVersion],
@@ -123,6 +123,7 @@ export function IdentifyPanel({
   return (
     <section className="panel identify-panel" aria-label="Your card">
       {data.step !== 'PROPOSED' && <h2>Which card is it?</h2>}
+      <RefreshError message={refreshError} onRetry={reload} />
       {body}
       {saveError && (
         <p className="error" role="alert">

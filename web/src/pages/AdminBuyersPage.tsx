@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { apiPath, useApi, type BuyerRequest } from '../api'
 import { message } from '../format'
-import { EmptyState, Field, Loading, PageError } from '../ui'
+import { EmptyState, Field, Loading, PageError, RefreshError } from '../ui'
 import { useLoad } from '../useLoad'
 
 /**
@@ -11,7 +11,7 @@ import { useLoad } from '../useLoad'
  */
 export function AdminBuyersPage() {
   const api = useApi()
-  const { data, error, reload } = useLoad(() => api<BuyerRequest[]>('GET', '/api/admin/buyers'), [api])
+  const { data, error, refreshError, reload } = useLoad(() => api<BuyerRequest[]>('GET', '/api/admin/buyers'), [api])
   if (error) return <PageError message={error} />
   if (!data) return <Loading />
 
@@ -23,6 +23,7 @@ export function AdminBuyersPage() {
         <Link to="/admin">← Admin</Link>
       </p>
       <h1>Requests to buy</h1>
+      <RefreshError message={refreshError} onRetry={reload} />
       {waiting.length === 0 ? (
         <EmptyState title="Nobody is waiting.">New requests show up here.</EmptyState>
       ) : (

@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router'
 import { apiPath, money, percent, useApi, type CardLine, type ReportType, type ReportView, type RunDetail } from '../api'
 import { useLoad } from '../useLoad'
 import { ReportsList } from './ReportsPanel'
-import { Loading, PageError } from '../ui'
+import { Loading, PageError, RefreshError } from '../ui'
 import { message } from '../format'
 
 const LABEL = (s: string) => s.replace(/_/g, ' ').toLowerCase()
@@ -218,7 +218,7 @@ function CardRow({ card: c }: { card: CardLine }) {
 function Reports({ runId }: { runId: string }) {
   const api = useApi()
   const path = apiPath`/api/admin/valuation-runs/${runId}/reports`
-  const { data, error, reload } = useLoad(() => api<ReportView[]>('GET', path), [api, path])
+  const { data, error, refreshError, reload } = useLoad(() => api<ReportView[]>('GET', path), [api, path])
   const [alpha, setAlpha] = useState('')
   const [busy, setBusy] = useState(false)
   const [issueError, setIssueError] = useState<string | null>(null)
@@ -263,6 +263,7 @@ function Reports({ runId }: { runId: string }) {
       </div>
       {issueError && <p className="error" role="alert">{issueError}</p>}
       {error && <p className="error" role="alert">{error}</p>}
+      <RefreshError message={refreshError} onRetry={reload} />
       {data && <ReportsList reports={data} downloadPath={(id) => apiPath`/api/admin/reports/${id}/download`} />}
     </>
   )

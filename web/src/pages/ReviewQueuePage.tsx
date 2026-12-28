@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import { useApi, type QueueItem } from '../api'
 import { useLoad } from '../useLoad'
-import { Loading, PageError } from '../ui'
+import { Loading, PageError, RefreshError } from '../ui'
 
 const ASSESSMENT_LABEL: Record<QueueItem['assessment'], string> = {
   NONE: 'No distribution yet',
@@ -14,7 +14,7 @@ const ASSESSMENT_LABEL: Record<QueueItem['assessment'], string> = {
 /** Admin: cards whose photos are all in, and what each still needs. */
 export function ReviewQueuePage() {
   const api = useApi()
-  const { data: items, error, reload } = useLoad(() => api<QueueItem[]>('GET', '/api/admin/review-queue'), [api])
+  const { data: items, error, refreshError, reload } = useLoad(() => api<QueueItem[]>('GET', '/api/admin/review-queue'), [api])
 
   if (error) return <PageError message={error} />
   if (!items) return <Loading />
@@ -30,6 +30,7 @@ export function ReviewQueuePage() {
         <Link to="/admin">← Admin</Link>
       </p>
       <h1>Review queue</h1>
+      <RefreshError message={refreshError} onRetry={reload} />
       <p className="muted">
         Cards with a passing front and back. {todo.length} to review{needComps > 0 && ` (${needComps} need comps)`}, {done.length} done.{' '}
         <button className="link" onClick={reload}>

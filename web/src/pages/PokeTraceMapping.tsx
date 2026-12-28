@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { apiPath, useApi, type PokeTraceCandidate, type PokeTraceMappingView, type PokeTracePull } from '../api'
 import { message } from '../format'
+import { RefreshError } from '../ui'
 import { useLoad } from '../useLoad'
 
 const PAGE_SIZE = 10
@@ -13,7 +14,7 @@ const PAGE_SIZE = 10
 export function PokeTraceMapping({ catalogCardId, onChanged }: { catalogCardId: string; onChanged?: () => void }) {
   const api = useApi()
   const url = apiPath`/api/admin/catalog-cards/${catalogCardId}/poketrace`
-  const { data, reload } = useLoad(() => api<PokeTraceMappingView>('GET', url), [api, url])
+  const { data, refreshError, reload } = useLoad(() => api<PokeTraceMappingView>('GET', url), [api, url])
   const [candidates, setCandidates] = useState<PokeTraceCandidate[] | null>(null)
   const [reasons, setReasons] = useState<Record<string, string>>({})
   const [page, setPage] = useState(0)
@@ -76,6 +77,7 @@ export function PokeTraceMapping({ catalogCardId, onChanged }: { catalogCardId: 
   return (
     <div>
       <h3>PokeTrace</h3>
+      <RefreshError message={refreshError} onRetry={reload} />
       {data.poketraceId ? (
         <p>
           Mapped to <strong>{String(card?.name ?? data.poketraceId)}</strong> #{String(card?.cardNumber ?? '?')},{' '}

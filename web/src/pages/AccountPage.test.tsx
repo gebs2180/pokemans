@@ -117,6 +117,40 @@ describe('Account', () => {
     expect(screen.getByText(/How buying works/)).toBeInTheDocument()
   })
 
+  it('says so when the refresh after asking fails, and catches up on Try again', async () => {
+    let asked = false
+    let down = true
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          asked = true
+          return respond(200, state({ status: 'WAITING' }))
+        }
+        if (url.endsWith('/api/me/buying')) {
+          if (asked && down) return respond(503)
+          return respond(200, asked ? state({ status: 'WAITING', appliedAt: '2026-11-20T10:00:00Z' }) : state())
+        }
+        return url.endsWith('/api/me') ? respond(200, me()) : respond(404)
+      }),
+    )
+    page('/account')
+    await userEvent.click(await screen.findByRole('button', { name: 'Start buying' }))
+    await userEvent.type(screen.getByLabelText('Ship to (name)'), 'Sam')
+    await userEvent.type(screen.getByLabelText('Street address'), '2 Oak St')
+    await userEvent.type(screen.getByLabelText('City'), 'Springfield')
+    await userEvent.type(screen.getByLabelText('State'), 'il')
+    await userEvent.type(screen.getByLabelText('ZIP code'), '62701')
+    await userEvent.click(screen.getByLabelText('I accept the buyer terms'))
+    await userEvent.click(screen.getByRole('button', { name: 'Ask to buy' }))
+
+    expect(await screen.findByText(/We couldn't refresh this/)).toBeInTheDocument()
+    down = false
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText(/Waiting for approval/)).toBeInTheDocument()
+    expect(screen.queryByText(/We couldn't refresh this/)).not.toBeInTheDocument()
+  })
+
   it('says it is waiting for approval', async () => {
     stub({ '/api/me': me(), '/api/me/buying': state({ status: 'WAITING', orgId: 'b1', orgName: 'Sam buys', appliedAt: '2026-11-20T10:00:00Z' }) })
     page('/account')

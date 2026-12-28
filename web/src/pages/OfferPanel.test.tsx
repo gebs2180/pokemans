@@ -314,17 +314,32 @@ describe('OfferPanel after the sale', () => {
     await waitFor(() => expect(posts).toEqual([{ url: '/api/orgs/org1/listings/l1/shipped', body: undefined }]))
   })
 
-  it('has no label to print once it shipped', async () => {
-    stubApi([sold({ stage: 'SHIPPED', shippedAt: '2026-10-21T10:00:00Z' })], address)
+  it('has no label to print once it shipped, and takes an answer about the payment already', async () => {
+    const user = userEvent.setup()
+    const posts = stubApi([sold({ stage: 'SHIPPED', shippedAt: '2026-10-21T10:00:00Z' })], address)
     render(<OfferPanel orgId="org1" cardId="card1" />)
 
     expect((await screen.findAllByText('Shipped')).length).toBeGreaterThan(0)
     expect(screen.queryByRole('link', { name: 'Print your prepaid label' })).not.toBeInTheDocument()
     expect(screen.queryByText('How to ship it')).not.toBeInTheDocument()
-    // Payment is due once it arrives, so the seller isn't asked about it yet.
-    expect(screen.queryByRole('button', { name: 'I got paid' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: "I haven't been paid" })).not.toBeInTheDocument()
     expect(screen.getByText('Tracking 9400111')).toBeInTheDocument()
+    // The buyer may pay early, or never record that it arrived: the seller can answer either way.
+    expect(screen.getByRole('button', { name: "I haven't been paid" })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'I got paid' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm: I got paid' }))
+    await waitFor(() => expect(posts).toEqual([{ url: '/api/orgs/org1/listings/l1/payment-confirmed', body: undefined }]))
+  })
+
+  it('shows where the sale is now after a refusal, and keeps the reason', async () => {
+    const user = userEvent.setup()
+    stubApi([sold({}, { label: printable }), sold(arrived)], address, () => respond(409, { detail: 'This deal has moved on.' }))
+    render(<OfferPanel orgId="org1" cardId="card1" />)
+
+    await user.click(await screen.findByRole('button', { name: "I've shipped it" }))
+    await user.click(screen.getByRole('button', { name: "Confirm: it's shipped" }))
+    expect(await screen.findByText('Arrived on Oct 24')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: "I've shipped it" })).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('This deal has moved on.')
   })
 
   it('shows the pay-by date, and takes "I got paid" with a confirm', async () => {
@@ -487,6 +502,75 @@ describe('MarketPage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Another buyer took this card first.')
     expect(fetch.mock.calls.some(([url]) => url === '/api/orgs/b1/market/l1/accept')).toBe(true)
+  })
+
+  /** The card is listed until someone tries to buy it, then it's gone. */
+  function stubGone(post: () => Promise<Response>) {
+    let tried = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          tried = true
+          return post()
+        }
+        if (url.endsWith('/ship-address')) return Promise.resolve(respond(200, address))
+        if (url.endsWith('/postage')) return Promise.resolve(respond(200, estimate))
+        return Promise.resolve(respond(200, tried ? [] : [item]))
+      }),
+    )
+  }
+
+  it('still says why, with focus, when the refused card has left the list', async () => {
+    const user = userEvent.setup()
+    stubGone(() => Promise.resolve(respond(409, { detail: 'Another buyer took this card first.' })))
+    renderMarket()
+
+    await user.click(await screen.findByRole('button', { name: 'Buy' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm: buy for $419.98' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Buy' })).not.toBeInTheDocument())
+    const refusal = await screen.findByRole('alert')
+    expect(refusal).toHaveTextContent("You didn't buy Umbreon VMAX: Another buyer took this card first.")
+    expect(refusal).toHaveFocus()
+  })
+
+  it("doesn't say the card wasn't bought when no answer came back", async () => {
+    const user = userEvent.setup()
+    stubGone(() => Promise.reject(new TypeError('Failed to fetch')))
+    renderMarket()
+
+    await user.click(await screen.findByRole('button', { name: 'Buy' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm: buy for $419.98' }))
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/We can't tell if you bought Umbreon VMAX/))
+    expect(screen.getByRole('link', { name: 'Your deals' })).toHaveAttribute('href', '/orgs/b1/deals')
+  })
+
+  it('keeps the cards when a refresh fails, and tries again on request', async () => {
+    const user = userEvent.setup()
+    let down = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          down = true
+          return Promise.resolve(respond(409, { detail: 'Another buyer took this card first.' }))
+        }
+        if (url.endsWith('/ship-address')) return Promise.resolve(respond(200, address))
+        if (url.endsWith('/postage')) return Promise.resolve(respond(200, estimate))
+        return Promise.resolve(down ? respond(503, { detail: 'Server is busy' }) : respond(200, [item]))
+      }),
+    )
+    renderMarket()
+
+    await user.click(await screen.findByRole('button', { name: 'Buy' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm: buy for $419.98' }))
+    expect(await screen.findByText(/We couldn't refresh this/)).toHaveTextContent('Server is busy')
+    expect(screen.getByText('Umbreon VMAX')).toBeInTheDocument()
+    expect(screen.getByText('Another buyer took this card first.')).toBeInTheDocument()
+
+    down = false
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(screen.queryByText(/We couldn't refresh this/)).not.toBeInTheDocument())
   })
 
   it('says when the label is still to come', async () => {

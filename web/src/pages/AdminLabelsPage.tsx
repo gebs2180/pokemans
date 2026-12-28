@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { apiPath, money, useApi, type AwaitingLabel } from '../api'
 import { useLoad } from '../useLoad'
 import { ArrivalForm, CardTitle, Photos } from './MarketPage'
-import { Loading, PageError } from '../ui'
+import { Loading, PageError, RefreshError } from '../ui'
 import { message } from '../format'
 
 /**
@@ -12,7 +12,7 @@ import { message } from '../format'
  */
 export function AdminLabelsPage() {
   const api = useApi()
-  const { data, error, reload } = useLoad(() => api<AwaitingLabel[]>('GET', '/api/admin/deals/awaiting-label'), [api])
+  const { data, error, refreshError, reload } = useLoad(() => api<AwaitingLabel[]>('GET', '/api/admin/deals/awaiting-label'), [api])
   const [busy, setBusy] = useState<string | null>(null)
   const [failed, setFailed] = useState<{ listingId: string; message: string } | null>(null)
   const [byHand, setByHand] = useState<string | null>(null)
@@ -37,6 +37,7 @@ export function AdminLabelsPage() {
         <Link to="/admin">← Admin</Link>
       </p>
       <h1>Labels to buy</h1>
+      <RefreshError message={refreshError} onRetry={reload} />
       <p className="muted">
         Cards a buyer took whose prepaid label didn't go through. The seller is told not to ship until the label shows on their card's
         page.

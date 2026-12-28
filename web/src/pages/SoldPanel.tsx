@@ -203,7 +203,7 @@ export function SoldPanel({
               </p>
             </>
           ))}
-        {(stage === 'ARRIVED' || stage === 'PAID') && paymentAnswer}
+        {(stage === 'SHIPPED' || stage === 'ARRIVED' || stage === 'PAID') && paymentAnswer}
         {(stage === 'RETURNED' || stage === 'BACK') && listing.outcome?.returnedReason && (
           <>
             <p className="alert-title">Returned: {RETURN_REASON[listing.outcome.returnedReason]}</p>

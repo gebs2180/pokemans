@@ -47,6 +47,43 @@ describe('useLoad', () => {
     expect(result.current.error).toBeNull()
     await waitFor(() => expect(result.current.data).toBe('ok'))
   })
+
+  it('keeps the data when a reload fails, and says so until one works', async () => {
+    let answer = () => Promise.resolve('first')
+    const { result } = renderHook(() => useLoad(() => answer(), []))
+    await waitFor(() => expect(result.current.data).toBe('first'))
+
+    answer = () => Promise.reject(new Error('boom'))
+    act(() => result.current.reload())
+    await waitFor(() => expect(result.current.refreshError).toBe('boom'))
+    expect(result.current.data).toBe('first')
+    expect(result.current.error).toBeNull()
+
+    // Still there while the next try runs, so it doesn't flicker on every poll.
+    const next = deferred<string>()
+    answer = () => next.promise
+    act(() => result.current.reload())
+    expect(result.current.refreshError).toBe('boom')
+    await act(async () => next.resolve('second'))
+    expect(result.current).toMatchObject({ data: 'second', error: null, refreshError: null })
+  })
+
+  it('drops the old data and the failed refresh when the deps change', async () => {
+    let fail = false
+    const { result, rerender } = renderHook(
+      ({ id }: { id: string }) => useLoad(() => (fail ? Promise.reject(new Error('boom')) : Promise.resolve(id)), [id]),
+      { initialProps: { id: 'a' } },
+    )
+    await waitFor(() => expect(result.current.data).toBe('a'))
+    fail = true
+    act(() => result.current.reload())
+    await waitFor(() => expect(result.current.refreshError).toBe('boom'))
+
+    rerender({ id: 'b' })
+    expect(result.current).toMatchObject({ data: null, error: null, refreshError: null })
+    // Nothing to show for the new deps: that's the full-page error.
+    await waitFor(() => expect(result.current).toMatchObject({ data: null, error: 'boom', refreshError: null }))
+  })
 })
 
 describe('usePollBackoff', () => {

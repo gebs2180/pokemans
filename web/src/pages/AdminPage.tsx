@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { apiPath, ORG_TYPE_LABEL, useApi, type CreatedInvite, type DealAttention, type Org, type OrgType, type OverdueDeals, type PhotoLocationRun, type PokeTraceQueue, type PreGradeFailures, type QueueItem } from '../api'
 import { useLoad } from '../useLoad'
-import { Loading, PageError } from '../ui'
+import { Loading, PageError, RefreshError } from '../ui'
 import { OrgPeople } from './OrgPeople'
 import { HardDelete } from './HardDelete'
 import type { DeletionDone } from '../api'
@@ -96,7 +96,7 @@ function PhotoLocation() {
 
 export function AdminPage() {
   const api = useApi()
-  const { data: orgs, error, reload } = useLoad(() => api<Org[]>('GET', '/api/admin/orgs'), [api])
+  const { data: orgs, error, refreshError, reload } = useLoad(() => api<Org[]>('GET', '/api/admin/orgs'), [api])
   const { data: attention, error: attentionError } = useLoad(() => api<DealAttention[]>('GET', '/api/admin/deals/attention'), [api])
   const [name, setName] = useState('')
   // The offers beta needs collector and buyer orgs; partner orgs are for the paused collateral side.
@@ -161,6 +161,7 @@ export function AdminPage() {
       </p>
       <NeedsAttention deals={attention ?? null} dealsError={attentionError ?? null} />
       <h1>Orgs</h1>
+      <RefreshError message={refreshError} onRetry={reload} />
       <form onSubmit={createOrg} className="row">
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Org name" aria-label="Org name" required maxLength={200} />
         <select value={type} onChange={(e) => setType(e.target.value as OrgType)} aria-label="Org type">

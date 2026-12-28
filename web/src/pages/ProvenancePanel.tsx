@@ -14,6 +14,7 @@ import {
   type VerifyRequest,
 } from '../api'
 import { DateInput } from '../inputs'
+import { RefreshError } from '../ui'
 import { useLoad } from '../useLoad'
 import { label, message, today } from '../format'
 import { COLLATERAL } from '../flags'
@@ -74,7 +75,7 @@ export function ProvenancePanel({
   collateral?: boolean
 }) {
   const api = useApi()
-  const { data, error, reload } = useLoad(
+  const { data, error, refreshError, reload } = useLoad(
     () => api<ProvenanceView>('GET', apiPath`/api/orgs/${orgId}/cards/${cardId}/provenance`),
     [api, orgId, cardId],
   )
@@ -86,6 +87,7 @@ export function ProvenancePanel({
     <section className="panel">
       <h2>{collateral ? 'Authenticity and custody' : 'Authenticity'}</h2>
       {error && <p className="error" role="alert">{error}</p>}
+      <RefreshError message={refreshError} onRetry={reload} />
       {data && (
         <>
           {collateral && <h3>Authenticity</h3>}
