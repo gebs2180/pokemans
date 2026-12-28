@@ -1,6 +1,23 @@
+# An invite link is a key to an org for a week, and its token is in the path: of the page, of its API calls, of the
+# Referer those pages send, and of the redirect from http to https. Every log that records requests imports this.
+(redact_invites) {
+	request>uri regexp "(?i)^(/+(?:api/invites|invite)/+)[^/?#]+" "${1}REDACTED"
+	request>headers>Referer regexp "(?i)^(https?://[^/]+/+(?:api/invites|invite)/+)[^/?#]+" "${1}REDACTED"
+	resp_headers>Location regexp "(?i)^(https?://[^/]+/+(?:api/invites|invite)/+)[^/?#]+" "${1}REDACTED"
+}
+
 # Caddy gets and renews the HTTPS certificate for SITE_ADDRESS (Let's Encrypt) on its own.
 {
 	email {$ACME_EMAIL}
+	# Failed requests (the backend being down, say) are logged here, not in the site's access log below.
+	log default {
+		format filter {
+			wrap json
+			fields {
+				import redact_invites
+			}
+		}
+	}
 }
 
 {$SITE_ADDRESS} {
@@ -45,11 +62,10 @@
 
 	log {
 		output stdout
-		# An invite link is a key to an org for a week, and its token is in the path.
 		format filter {
 			wrap console
 			fields {
-				request>uri regexp "^/api/invites/[^/]+" "/api/invites/REDACTED"
+				import redact_invites
 			}
 		}
 	}

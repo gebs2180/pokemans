@@ -51,7 +51,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>Not one transaction (review A3): pass one only reads, one card at a time, and keeps just the
  * observed prices; pass two prices and commits each card on its own, its price tables, stats, guard
- * exclusions and a row saying the run is done with it. One card failing is recorded and the rest go on.
+ * exclusions and a row saying the run is done with it. One card failing in either pass is recorded, once, and
+ * the rest go on; one that fails in pass one is left out of the ratios and not priced.
  * Each card's tables are written together, so a reader never sees half a table. A run that didn't
  * complete (the process died, or something outside a card failed) is resumed by the next run for the
  * same date and parameter set, which skips the cards it had finished. Its era ratios are recomputed,
@@ -74,9 +75,11 @@ class PriceSnapshotService {
     /**
      * What one refresh did: per card this call priced, a snapshot set per grading company; and for each
      * card or company left unpriced, why. A resumed run leaves out the cards it skipped as already done.
+     *
+     * @param failed how many cards failed with an error; each is in {@code skipped} too
      */
     record Result(LocalDate asOf, Map<UUID, Map<PriceSource.GradingCompany, UUID>> snapshotSets,
-                  Map<UUID, List<String>> skipped) {
+                  Map<UUID, List<String>> skipped, int failed) {
     }
 
     private final SoldCompRepository comps;
@@ -132,26 +135,33 @@ class PriceSnapshotService {
             // Pass 1, read only: observed prices per card and company, grouped by era and company, build the ratio
             // tables. Only the observed prices are kept, not the comps, so memory grows with cards, not comps.
             Map<String, List<Map<Grade, BigDecimal>>> observedByEra = new HashMap<>();
+            Map<UUID, List<String>> skipped = new LinkedHashMap<>();
+            Set<UUID> unread = new HashSet<>();
             for (Catalog.CardSummary card : cards) {
-                CardComps cc = load(guarded(card.catalogCardId(), from, asOf, poketrace).kept());
-                cc.graded().forEach((company, graded) -> {
-                    Map<Grade, BigDecimal> observed = pricer.observedPrices(asOf, graded);
-                    if (!observed.isEmpty()) {
-                        observedByEra.computeIfAbsent(era(card, company), k -> new ArrayList<>()).add(observed);
+                try {
+                    // Gathered whole before any of it is added, so a card that fails puts nothing in the ratios.
+                    Map<String, Map<Grade, BigDecimal>> observed = observed(card, asOf, from, pricer, poketrace);
+                    observed.forEach((era, prices) -> observedByEra.computeIfAbsent(era, k -> new ArrayList<>()).add(prices));
+                } catch (RuntimeException e) {
+                    if (run.done().contains(card.catalogCardId())) {
+                        // Priced by the run this one resumes, so not a failure of the card: it's only missing from the ratios.
+                        log.warn("Catalog card {} was already priced but is left out of the era ratios", card.catalogCardId(), e);
+                    } else {
+                        unread.add(card.catalogCardId());
+                        failed(run.id(), card.catalogCardId(), e, skipped);
                     }
-                });
+                }
             }
             Map<String, StepDownRatios.Table> ratiosByEra = new HashMap<>();
             observedByEra.forEach((era, observed) -> ratiosByEra.put(era, StepDownRatios.compute(observed, properties.minCardsPerRatio())));
 
             // Pass 2: price each card, once per grading company it has sales for, and commit it.
             Map<UUID, Map<PriceSource.GradingCompany, UUID>> sets = new LinkedHashMap<>();
-            Map<UUID, List<String>> skipped = new LinkedHashMap<>();
             int compsRead = 0;
             int excluded = 0;
-            int failed = 0;
+            int failed = unread.size();
             for (Catalog.CardSummary card : cards) {
-                if (run.done().contains(card.catalogCardId())) {
+                if (run.done().contains(card.catalogCardId()) || unread.contains(card.catalogCardId())) {
                     continue;
                 }
                 try {
@@ -167,9 +177,7 @@ class PriceSnapshotService {
                     }
                 } catch (RuntimeException e) {
                     failed++;
-                    log.warn("Price snapshot of catalog card {} failed", card.catalogCardId(), e);
-                    skipped.computeIfAbsent(card.catalogCardId(), k -> new ArrayList<>()).add("Failed: " + e.getMessage());
-                    error(run.id(), card.catalogCardId() + ": " + e.getMessage());
+                    failed(run.id(), card.catalogCardId(), e, skipped);
                 }
             }
             finish(run.id(), "COMPLETE");
@@ -178,12 +186,32 @@ class PriceSnapshotService {
                     asOf, run.id(), run.resumedFrom() == null ? "" : ", resuming " + run.resumedFrom(), cards.size(),
                     run.done().size(), sets.size(), skipped.size(), failed, compsRead, excluded,
                     Duration.between(started, Instant.now()).toSeconds());
-            return new Result(asOf, sets, skipped);
+            return new Result(asOf, sets, skipped, failed);
         } catch (RuntimeException | Error e) {
             error(run.id(), "aborted: " + e);
             finish(run.id(), "ABORTED");
             throw e;
         }
+    }
+
+    /** The card's observed prices, by era and grading company: what it adds to the ratio tables. */
+    private Map<String, Map<Grade, BigDecimal>> observed(Catalog.CardSummary card, LocalDate asOf, LocalDate from, GradePricer pricer,
+                                                         Map<UUID, String> poketrace) {
+        Map<String, Map<Grade, BigDecimal>> observed = new LinkedHashMap<>();
+        load(guarded(card.catalogCardId(), from, asOf, poketrace).kept()).graded().forEach((company, graded) -> {
+            Map<Grade, BigDecimal> prices = pricer.observedPrices(asOf, graded);
+            if (!prices.isEmpty()) {
+                observed.put(era(card, company), prices);
+            }
+        });
+        return observed;
+    }
+
+    /** Records one card's failure, once: the run's failed count is the number of its errors. */
+    private void failed(UUID runId, UUID cardId, RuntimeException e, Map<UUID, List<String>> skipped) {
+        log.warn("Price snapshot of catalog card {} failed", cardId, e);
+        skipped.computeIfAbsent(cardId, k -> new ArrayList<>()).add("Failed: " + e.getMessage());
+        error(runId, cardId + ": " + e.getMessage());
     }
 
     /** One card's prices, all its grading companies, with what the run records about it. Runs in its own transaction. */

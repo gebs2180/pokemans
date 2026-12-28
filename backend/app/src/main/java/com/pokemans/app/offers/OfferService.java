@@ -21,6 +21,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -47,6 +48,9 @@ class OfferService {
     /** Why a buyer can't take, or a seller post, an offer whose price no longer holds. */
     static final String PRICE_CHANGED = "The price has changed. Get a new offer.";
 
+    /** Why neither can happen once the card's condition was assessed again: the offer's price rests on the older assessment. */
+    static final String REASSESSED = "This card's condition was assessed again after this offer was made, so the offer no longer stands. It needs a new offer.";
+
     private final Valuations valuations;
     private final Prices prices;
     private final CardOfferRepository offers;
@@ -66,7 +70,7 @@ class OfferService {
 
     /**
      * What an offer on the card would be right now, or why it gets none: one place for both, so the
-     * admin's preview and the seller's offer can't disagree.
+     * admin's preview, the seller's offer and the check at post and accept can't disagree.
      *
      * @param refused why the card gets no offer, as a code, or null
      * @param refusal the same in words for the seller, or null
@@ -211,31 +215,58 @@ class OfferService {
     }
 
     /**
-     * The offer's price re-run on today's prices: its own ladder (the distribution and buyer margin it was
-     * made with) against the card's current price table and sales rate, under the current parameter set. Only
-     * the market moves here; a changed condition or photos are checked elsewhere.
+     * Whether an offer still stands today. It must pass everything a new quote on the card would ({@link #quote}, so
+     * the two can't disagree), rest on the card's current assessment, and still be at about today's price: its own
+     * ladder (the distribution and buyer margin it was made with) re-run against the card's current price table and
+     * sales rate, under the current parameter set.
      *
-     * @param now     the re-run price, or null when the card can't be priced today (no table, or no longer the
-     *                same kind of card: graded since, or no longer identified)
-     * @param moved   true when the price moved more than {@code pokemans.offers.reprice-threshold} either
-     *                way, or can't be re-run
+     * @param now     the re-run price, or null when it can't be re-run today (no table, or no longer the same kind
+     *                of card: graded since, or no longer identified)
+     * @param refused why the offer no longer stands, as a code, or null while it does: a new quote's refusal,
+     *                REASSESSED, or PRICE_CHANGED when the price moved more than
+     *                {@code pokemans.offers.reprice-threshold} either way or can't be re-run
+     * @param refusal the same in words, for the seller and the buyer alike, or null
      */
-    record Reprice(BigDecimal was, BigDecimal now, boolean moved) {
+    record Reprice(BigDecimal was, BigDecimal now, OfferRefusal refused, String refusal) {
     }
 
+    @Transactional(readOnly = true)
     Reprice reprice(CardOffer offer) {
-        Valuations.CurrentValue value = valuations.current(offer.getCardItemId());
-        CardInputs in = value.inputs();
+        Quote quote = quote(offer.getCardItemId());
         BigDecimal was = offer.getPrice();
+        BigDecimal now = rerun(offer, quote.value());
+        if (quote.refused() != null) {
+            return new Reprice(was, now, quote.refused(), quote.refusal());
+        }
+        if (now == null) {
+            return new Reprice(was, null, OfferRefusal.PRICE_CHANGED, PRICE_CHANGED);
+        }
+        // A raw card's ladder is its assessment's grade chances: a newer assessment, even an equal one, needs a new offer.
+        // A verified graded card is priced at its grade, whatever its photos were assessed at.
+        if (!offer.isGraded() && !Objects.equals(assessmentId(inputs(offer)), assessmentId(quote.value().inputs()))) {
+            return new Reprice(was, now, OfferRefusal.REASSESSED, REASSESSED);
+        }
+        if (moved(was, now, properties.repriceThreshold())) {
+            return new Reprice(was, now, OfferRefusal.PRICE_CHANGED, PRICE_CHANGED);
+        }
+        return new Reprice(was, now, null, null);
+    }
+
+    private static UUID assessmentId(CardInputs in) {
+        return in.assessment() == null ? null : in.assessment().assessmentId();
+    }
+
+    /** The offer's own ladder on today's prices, or null when there are none or it's no longer the card the offer was made on. */
+    private static BigDecimal rerun(CardOffer offer, Valuations.CurrentValue value) {
+        CardInputs in = value.inputs();
         if (value.prices() == null || in.prices() == null || in.identity() == null
                 || !offer.getCatalogCardId().equals(in.identity().catalogCardId()) || (in.graded() != null) != offer.isGraded()) {
-            return new Reprice(was, null, true);
+            return null;
         }
         Map<Grade, BigDecimal> p = new EnumMap<>(Grade.class);
         ladder(offer).forEach(r -> p.put(r.grade(), r.probability()));
-        BigDecimal now = new OfferLadder(value.params(), offer.getBuyerMargin())
+        return new OfferLadder(value.params(), offer.getBuyerMargin())
                 .offer(GradeDistribution.of(p), value.prices(), in.prices().salesPerMonth()).price();
-        return new Reprice(was, now, moved(was, now, properties.repriceThreshold()));
     }
 
     /** More than {@code threshold} of the old price away from it, either way; exactly at the threshold still holds. */
