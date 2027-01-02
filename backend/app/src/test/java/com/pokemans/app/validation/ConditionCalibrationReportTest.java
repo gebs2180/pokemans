@@ -11,6 +11,7 @@ import com.pokemans.app.TestMarket.Seller;
 import com.pokemans.app.TestcontainersConfiguration;
 import com.pokemans.app.identity.SecurityProperties;
 import com.pokemans.app.offers.FakeShippingProvider;
+import java.util.UUID;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -38,6 +40,9 @@ class ConditionCalibrationReportTest {
 
     @Autowired
     private SecurityProperties security;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private TestApi api;
     private TestMarket market;
@@ -103,6 +108,57 @@ class ConditionCalibrationReportTest {
                 .andExpect(jsonPath(row(early)).value(Matchers.empty()))
                 .andExpect(jsonPath("$.unpredicted").value(Matchers.greaterThanOrEqualTo(1)))
                 .andExpect(jsonPath("$.psa.n").value(Matchers.greaterThanOrEqualTo(2)));
+    }
+
+    /** A provider's stored answer, made {@code age} ago. Each test uses its own provider name, so other tests' rows don't count. */
+    private void answered(Deal deal, String provider, Double psa, Double overall, boolean succeeded, String age) {
+        answered(deal, provider, psa, overall, succeeded, age, jdbc.queryForObject(
+                "select (basis -> 'photoIds')::text from condition_assessment where card_item_id = ?::uuid and is_current",
+                String.class, deal.card().cardId().toString()));
+    }
+
+    private void answered(Deal deal, String provider, Double psa, Double overall, boolean succeeded, String age, String photoIds) {
+        UUID request = UUID.randomUUID();
+        String card = deal.card().cardId().toString();
+        jdbc.update("""
+                insert into prediction_request (id, org_id, card_item_id, provider, status, photo_ids, next_attempt_at, created_at)
+                select ?, org_id, id, ?, 'DONE', '[]', now(), now() from card_item where id = ?::uuid""", request, provider, card);
+        jdbc.update("""
+                insert into provider_prediction (id, org_id, card_item_id, request_id, provider, photo_ids, succeeded, overall_grade,
+                                                 psa_grade, created_at)
+                select ?, org_id, id, ?, ?, ?::jsonb, ?, ?, ?, now() - ?::interval from card_item where id = ?::uuid""",
+                UUID.randomUUID(), request, provider, photoIds, succeeded, overall, psa, age, card);
+    }
+
+    @Test
+    void eachProvidersLatestAnswerBeforeTheGradeIsScoredBesideAlwaysNine() throws Exception {
+        Deal seven = arrived("Scored Gengar");
+        answered(seven, "SCORED", 5.0, 5.0, true, "3 days");
+        answered(seven, "SCORED", 7.5, 6.0, true, "2 days");
+        answered(seven, "SCORED", null, null, false, "1 day");
+        // About photos since retaken: the pipeline threw it out.
+        answered(seven, "SCORED", 3.0, 3.0, true, "1 hour", "[\"" + UUID.randomUUID() + "\"]");
+        // The first cert was mistyped. Recorded again, it is still one card.
+        graded(seven, "2", null);
+        graded(seven, "7", null);
+        answered(seven, "SCORED", 10.0, 10.0, true, "-1 day");
+        Deal nine = arrived("Scored Pikachu");
+        answered(nine, "SCORED", null, 9.0, true, "1 day");
+        graded(nine, "9", null);
+        // Answered after the grading date: it may have seen the slab.
+        Deal late = arrived("Scored Mew");
+        answered(late, "SCORED", 9.0, 9.0, true, "1 day");
+        graded(late, "9", "2020-01-01");
+
+        String scored = "$.graders[?(@.grader=='SCORED')]";
+        api.get(REPORT, api.admin()).andExpect(status().isOk())
+                .andExpect(jsonPath(scored + ".n").value(2))
+                .andExpect(jsonPath(scored + ".score.exact").value(2))
+                .andExpect(jsonPath(scored + ".score.meanAbsoluteError").value(0.25))
+                .andExpect(jsonPath(scored + ".alwaysNine.exact").value(1))
+                .andExpect(jsonPath(scored + ".alwaysNine.withinOne").value(1))
+                .andExpect(jsonPath(scored + ".alwaysNine.meanAbsoluteError").value(1.0))
+                .andExpect(jsonPath("$.graders[?(@.grader=='RAWMARK')].n").value(Matchers.not(Matchers.empty())));
     }
 
     @Test

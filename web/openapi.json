@@ -1704,6 +1704,12 @@
             },
             "type" : "object"
           },
+          "graders" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GraderScoresGraderScore"
+            },
+            "type" : "array"
+          },
           "mismatched" : {
             "format" : "int32",
             "type" : "integer"
@@ -1737,7 +1743,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "byAuthor", "byConfidence", "bySpread", "mismatched", "otherGraders", "psa", "psaGrades", "psaVerified", "rows", "unpredicted" ]
+        "required" : [ "byAuthor", "byConfidence", "bySpread", "graders", "mismatched", "otherGraders", "psa", "psaGrades", "psaVerified", "rows", "unpredicted" ]
       },
       "ConditionCalibrationRow" : {
         "properties" : {
@@ -2573,6 +2579,40 @@
           }
         },
         "required" : [ "allowances", "grader", "lowest", "source" ]
+      },
+      "GraderScoresGraderScore" : {
+        "properties" : {
+          "alwaysNine" : {
+            "$ref" : "#/components/schemas/GraderScoresScore"
+          },
+          "grader" : {
+            "type" : "string"
+          },
+          "n" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "score" : {
+            "$ref" : "#/components/schemas/GraderScoresScore"
+          }
+        },
+        "required" : [ "alwaysNine", "grader", "n", "score" ]
+      },
+      "GraderScoresScore" : {
+        "properties" : {
+          "exact" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "meanAbsoluteError" : {
+            "type" : "number"
+          },
+          "withinOne" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "exact", "meanAbsoluteError", "withinOne" ]
       },
       "GradingCost" : {
         "properties" : {

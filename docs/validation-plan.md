@@ -56,7 +56,7 @@ The targets come from CLAUDE.md:
 
 ### Computing it
 
-`GET /api/admin/validation/condition-calibration` computes all of the above from the stored rows on request, in one read-only SQL query, with no new view or table. `ConditionCalibrationTest` checks the scoring and the Wilson bounds. `ConditionCalibrationReportTest` checks the population rules against Postgres: a retracted grade is left out, and so is a grade recorded before the assessment.
+`GET /api/admin/validation/condition-calibration` computes all of the above from the stored rows on request, in one read-only SQL query, with no new view or table. (Since 2027-01-02 a second read-only query adds `graders`: exact and within-one counts and mean error for each provider's own latest number before grading and for our predicted median, `RAWMARK`, each beside always guessing 9 on the same cards. It is for information and changes no pass line. Graders may have answered different cards, so compare each with its own always-9 figures.) `ConditionCalibrationTest` checks the scoring and the Wilson bounds. `ConditionCalibrationReportTest` checks the population rules against Postgres: a retracted grade is left out, and so is a grade recorded before the assessment.
 
 Not yet in the report, and worth adding once the sample is big enough to split:
 
