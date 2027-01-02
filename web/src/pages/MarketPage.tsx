@@ -29,7 +29,8 @@ import { useLoad } from '../useLoad'
 import { AddressBox, AddressForm } from './AddressForm'
 import { HowPriced } from './OfferPanel'
 import { DealTimeline } from './DealTimeline'
-import { dealSteps } from '../dealSteps'
+import { MoveChip } from './MoveChip'
+import { dealSteps, whoseMove } from '../dealSteps'
 import { DealOutcomeForm, OutcomeRecord } from './DealOutcomeForm'
 import { message as errorText, shortDate } from '../format'
 import { days, usePolicy } from '../policy'
@@ -575,7 +576,8 @@ export function DealsPage() {
         // The seller can say they got paid before the arrival is recorded: nothing is owed from then on.
         const settled = !!deal.progress?.paidAt || !!deal.progress?.confirmedAt
         return (
-        <section key={deal.listingId} className="panel">
+        <section key={deal.listingId} className="panel deal">
+          {!deal.cancelled && <MoveChip who="buyer" move={whoseMove({ who: 'buyer', label: deal.label, progress: deal.progress, outcome: deal.outcome, payable: !!deal.payTo })} />}
           <div className="listing-top">
             <div>
               <CardTitle card={deal.card} />

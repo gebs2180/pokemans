@@ -271,11 +271,13 @@ test('a raw card goes from photos to an offer, a sale, its arrival and its payme
   await deal.getByRole('button', { name: 'Record' }).click()
   await deal.getByRole('button', { name: /^confirm: record/i }).click()
   await expect(deal.getByText(/^Pay \$/)).toBeVisible()
+  await expect(deal.getByText('Your move', { exact: true })).toBeVisible()
   await expectNoSideScroll(buyer)
 
   // The seller sees the same pay-by date, and hasn't been paid, so they say so. It reaches the admin.
   await collector.reload()
   await expect(collector.getByText(/^Arrived on/)).toBeVisible()
+  await expect(collector.getByText("Buyer's move", { exact: true })).toBeVisible()
   await collector.goto('/')
   await expect(collector.getByRole('region', { name: 'Needs you' }).getByText(/^Buyer pays by /)).toBeVisible()
   await collector.goto(cardUrl)
@@ -311,6 +313,7 @@ test('a raw card goes from photos to an offer, a sale, its arrival and its payme
   await collector.getByRole('button', { name: 'I got paid', exact: true }).click()
   await collector.getByRole('button', { name: 'Confirm: I got paid' }).click()
   await expect(collector.getByText(/Nothing more to do/).first()).toBeVisible()
+  await expect(collector.getByText('Closed', { exact: true })).toBeVisible()
   await expect(collector.getByRole('button', { name: 'I got paid', exact: true })).toHaveCount(0)
 
   await buyer.reload()
