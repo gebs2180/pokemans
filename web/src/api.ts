@@ -249,13 +249,30 @@ export function newPageLoad() {
   leavingAt = 0
 }
 
+let quiet = false
+/**
+ * Runs a load the page began by itself, e.g. a refresh on a timer. If the session has ended it fails with the reason, and
+ * doesn't go to the login page: that would take away what someone is typing, or a photo waiting to be sent again.
+ */
+export function inBackground<T>(run: () => T): T {
+  quiet = true
+  try {
+    return run()
+  } finally {
+    quiet = false
+  }
+}
+
 /** Fetch wrapper that adds the access token and turns problem-detail responses into ApiError; a lost session goes back to login. */
 export function useApi() {
   const { getAccessTokenSilently, loginWithRedirect } = useAuth0()
 
   return useCallback(
     async <T,>(method: string, path: string, body?: unknown): Promise<T> => {
+      // Read before anything is awaited, while inBackground is still running the caller.
+      const background = quiet
       const relogin = async () => {
+        if (background) throw new ApiError(401, SESSION_ENDED)
         // A backend that rejects every token (no issuer configured, wrong audience) would loop through
         // login forever: redirect at most once a minute, otherwise just report the 401.
         // The requests a page makes together all end up here when its session has ended: one redirect is enough.
@@ -280,6 +297,11 @@ export function useApi() {
           // storage blocked: redirect anyway
         }
         leaving = loginWithRedirect({ appState: { returnTo: window.location.pathname + window.location.search } })
+        // Still here in a while: the way to the login page was stopped, so the next request starts it again.
+        const began = leaving
+        setTimeout(() => {
+          if (leaving === began) leaving = null
+        }, 15_000)
         await leaving.catch((e: unknown) => {
           leaving = null
           throw e
@@ -339,6 +361,7 @@ export function useApi() {
 export const UNREACHABLE = "Couldn't reach Rawmark. Check your connection and try again."
 /** No answer we wrote: the server is restarting for an update, or down. */
 export const SERVER_DOWN = "Rawmark isn't answering right now. Wait a minute, then try again."
+export const SESSION_ENDED = 'Your session has ended. Try again to log in.'
 export const SIGN_IN_FAILED = `We couldn't sign you in. Log out at the top of the page, then log in again. If it keeps happening, write to ${CONTACT}.`
 export const UPLOAD_FAILED = "The photo didn't upload. Check your connection and try again."
 

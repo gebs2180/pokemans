@@ -258,7 +258,11 @@ export function MarketPage() {
   // A refusal shows by the card it's about: on a phone the top of the list is off-screen.
   const [failed, setFailed] = useState<Refusal | null>(null)
   // Unless the card has left the list, usually because another buyer was first: then it shows at the top, with focus.
-  const gone = failed !== null && data !== null && !data.some((item) => item.listingId === failed.listingId)
+  const listed = (listingId: string) => data === null || data.some((item) => item.listingId === listingId)
+  // Tries that got no clear answer, kept whatever else is bought since: the buyer may owe for one without knowing it.
+  const [unsure, setUnsure] = useState<Refusal[]>([])
+  const doubts = unsure.filter((u) => !listed(u.listingId))
+  const gone = failed !== null && !listed(failed.listingId) && !unsure.some((u) => u.listingId === failed.listingId)
   // The page also refreshes by itself, and the card being confirmed may have sold meanwhile: say so, or it just vanishes.
   const [lost, setLost] = useState<string | null>(null)
   const lostRef = useRef<HTMLParagraphElement>(null)
@@ -267,14 +271,14 @@ export function MarketPage() {
   }, [lost])
   const goneRef = useRef<HTMLParagraphElement>(null)
   // Focus goes to the news only when it answers what the buyer just did, not when a later refresh drops a card refused earlier.
-  const answering = useRef(false)
+  const answering = useRef<string | null>(null)
   useEffect(() => {
-    if (gone && answering.current) goneRef.current?.focus()
-    answering.current = false
+    if (answering.current && answering.current === (gone ? failed.listingId : doubts.at(-1)?.listingId)) goneRef.current?.focus()
+    answering.current = null
     if (confirming && !busy && data && !data.some((item) => item.listingId === confirming.listingId)) {
       setConfirming(null)
       // An earlier try at it may have bought it after all: that notice already says to check.
-      if (failed?.listingId !== confirming.listingId) setLost(confirming.card.name)
+      if (!unsure.some((u) => u.listingId === confirming.listingId)) setLost(confirming.card.name)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data])
@@ -285,6 +289,7 @@ export function MarketPage() {
     setBusy(true)
     try {
       const result = await api<AcceptResult>('POST', apiPath`/api/orgs/${orgId}/market/${listingId}/accept`)
+      setUnsure((all) => all.filter((u) => u.listingId !== listingId))
       setBought({
         listingId,
         ok: !result.labelPending,
@@ -293,17 +298,22 @@ export function MarketPage() {
           : `You bought ${card.name}. The seller has a prepaid label to send it to you.`,
       })
     } catch (e) {
-      setFailed({
+      const refusal: Refusal = {
         listingId,
         cardName: card.name,
         message: errorText(e),
         code: e instanceof ApiError ? e.code : undefined,
         unsure: !(e instanceof ApiError) || e.status >= 500,
-      })
+      }
+      setFailed(refusal)
+      // A clear refusal settles an earlier try at the same card: the server gives its own buyer the deal again, not a refusal.
+      const others = (all: Refusal[]) => all.filter((u) => u.listingId !== listingId)
+      if (refusal.unsure) setUnsure((all) => [...others(all), refusal])
+      else if (!(e instanceof ApiError && [401, 408, 429].includes(e.status))) setUnsure(others)
     } finally {
       setBusy(false)
       setConfirming(null)
-      answering.current = true
+      answering.current = listingId
       reload()
     }
   }
@@ -349,18 +359,15 @@ export function MarketPage() {
       </p>
       <DigestToggle />
       <RefreshError message={refreshError} onRetry={reload} />
+      {doubts.map((u, i) => (
+        <p key={u.listingId} ref={i === doubts.length - 1 ? goneRef : undefined} tabIndex={-1} className="alert alert-danger" role="alert">
+          We can't tell if you bought {u.cardName}: {u.message.replace(/\.$/, '')}. It's no longer for sale, so check{' '}
+          <Link to={`/orgs/${orgId}/deals`}>Your deals</Link>.
+        </p>
+      ))}
       {gone && (
         <p ref={goneRef} tabIndex={-1} className="alert alert-danger" role="alert">
-          {failed.unsure ? (
-            <>
-              We can't tell if you bought {failed.cardName}: {failed.message.replace(/\.$/, '')}. It's no longer for sale, so check{' '}
-              <Link to={`/orgs/${orgId}/deals`}>Your deals</Link>.
-            </>
-          ) : (
-            <>
-              You didn't buy {failed.cardName}: {failed.message}
-            </>
-          )}
+          You didn't buy {failed.cardName}: {failed.message}
         </p>
       )}
       {lost && (

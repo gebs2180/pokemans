@@ -1,5 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { SESSION_ENDED, useApi } from './api'
+import { auth0, respond } from './test/auth0'
 import { useLoad, usePoll, usePollBackoff } from './useLoad'
 
 function deferred<T>() {
@@ -145,6 +147,32 @@ describe('polling and staying fresh', () => {
     act(() => result.current.put('saved'))
     await act(async () => slow.resolve('old'))
     expect(result.current.data).toBe('saved')
+  })
+
+  it("never sends someone to the login page for a refresh they didn't ask for", async () => {
+    let answer = () => respond(200, 'data')
+    vi.stubGlobal('fetch', async () => answer())
+    const { result } = renderHook(() => {
+      const api = useApi()
+      return useLoad(() => api<string>('GET', '/api/things'), [api])
+    })
+    await waitFor(() => expect(result.current.data).toBe('data'))
+
+    answer = () => respond(401)
+    act(() => result.current.poll())
+    await waitFor(() => expect(result.current.refreshError).toBe(SESSION_ENDED))
+    expect(result.current.data).toBe('data')
+    expect(auth0.loginWithRedirect).not.toHaveBeenCalled()
+
+    // And it stops asking: nothing will work until someone logs in.
+    const ask = vi.fn(answer)
+    answer = ask
+    await act(async () => result.current.poll())
+    expect(ask).not.toHaveBeenCalled()
+
+    // Asked for: now it goes.
+    act(() => result.current.reload())
+    await waitFor(() => expect(auth0.loginWithRedirect).toHaveBeenCalledTimes(1))
   })
 
   it('loads again when someone comes back after ten minutes, and while the page stays open', async () => {
