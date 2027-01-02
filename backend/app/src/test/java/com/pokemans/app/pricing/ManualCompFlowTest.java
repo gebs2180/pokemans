@@ -82,7 +82,7 @@ class ManualCompFlowTest {
                 + "\",\"listingType\":\"FIXED_PRICE\",\"marketplace\":\"TCGplayer\"}", api.admin()).andExpect(status().isCreated());
 
         // Refused: the same listing twice, a future sale, a sale both graded and raw, a grade with no grader.
-        api.postJson(comps, graded("PSA", "10", "500", 3, listing), api.admin()).andExpect(status().isBadRequest())
+        api.postJson(comps, graded("PSA", "10", "500", 3, listing), api.admin()).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail", containsString("already recorded")));
         api.postJson(comps, graded("PSA", "10", "500", -2, null), api.admin()).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail", containsString("in the future")));
@@ -153,8 +153,53 @@ class ManualCompFlowTest {
         api.postJson(comps, graded("PSA", "9", "100", 3, "https://www.ebay.com/itm/" + item + "?_trksid=abc"), api.admin())
                 .andExpect(status().isCreated());
         api.postJson(comps, graded("PSA", "9", "100", 3, "https://www.ebay.com/itm/Charizard-PSA-9/" + item + "#seller"), api.admin())
-                .andExpect(status().isBadRequest())
+                .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail", containsString("already recorded")));
+    }
+
+    @Test
+    void aCsvWithoutLinksImportedTwiceCountsEachSaleOnce() throws Exception {
+        String card = identified("Manual Twice", LocalDate.of(2005, 8, 1));
+        String comps = "/api/admin/catalog-cards/" + card + "/comps";
+        String damaged = "{\"rawCondition\":\"DAMAGED\",\"price\":5,\"soldOn\":\"" + TODAY.minusDays(3)
+                + "\",\"listingType\":\"AUCTION\",\"marketplace\":\"eBay\"}";
+        List<String> rows = List.of(graded("PSA", "9", "100", 3, null), graded("PSA", "9", "100", 4, null), graded("PSA", "9", "101", 3, null),
+                graded("PSA", "9.5", "100", 3, null), graded("CGC", "9", "100", 3, null), damaged,
+                graded("PSA", "9", "100", 3, null).replace("AUCTION", "FIXED_PRICE"));
+        for (String row : rows) {
+            api.postJson(comps, row, api.admin()).andExpect(status().isCreated());
+        }
+        for (String row : rows) {
+            api.postJson(comps, row, api.admin()).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.detail", containsString("already recorded")));
+        }
+        api.postJson(comps, rows.getFirst().replace("eBay", "EBAY"), api.admin()).andExpect(status().isConflict());
+        // Two rows of one file alike in every field are two sales: the second says so, and importing them again adds none.
+        String second = rows.getFirst().replace("}", ",\"copy\":2}");
+        api.postJson(comps, second, api.admin()).andExpect(status().isCreated());
+        api.postJson(comps, rows.getFirst(), api.admin()).andExpect(status().isConflict());
+        api.postJson(comps, second, api.admin()).andExpect(status().isConflict());
+        // A different sale that looks the same goes in with its link, and the same sale of another card is its own.
+        api.postJson(comps, graded("PSA", "9", "100", 3, "https://example.com/sold/" + UUID.randomUUID()), api.admin())
+                .andExpect(status().isCreated());
+        String other = identified("Manual Other", LocalDate.of(2005, 8, 1));
+        api.postJson("/api/admin/catalog-cards/" + other + "/comps", rows.getFirst(), api.admin()).andExpect(status().isCreated());
+
+        api.get("/api/admin/catalog-cards/" + card + "/prices", api.admin()).andExpect(jsonPath("$.comps.length()").value(rows.size() + 2));
+    }
+
+    @Test
+    void aLinkStoredForAnotherCardOrPriceIsAnErrorNotADuplicate() throws Exception {
+        String wrong = "/api/admin/catalog-cards/" + identified("Manual Wrong", LocalDate.of(2005, 8, 1)) + "/comps";
+        String right = "/api/admin/catalog-cards/" + identified("Manual Right", LocalDate.of(2005, 8, 1)) + "/comps";
+        String url = "https://example.com/sold/" + UUID.randomUUID();
+        api.postJson(wrong, graded("PSA", "9", "100", 3, url), api.admin()).andExpect(status().isCreated());
+
+        api.postJson(right, graded("PSA", "9", "100", 3, url), api.admin()).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail", containsString("another card")));
+        api.postJson(wrong, graded("PSA", "9", "110", 3, url), api.admin()).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail", containsString("different grade, price or date")));
+        api.postJson(wrong, graded("PSA", "9.0", "100.00", 3, url), api.admin()).andExpect(status().isConflict());
     }
 
     @Test

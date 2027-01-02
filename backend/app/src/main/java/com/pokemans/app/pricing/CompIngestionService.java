@@ -223,14 +223,27 @@ class CompIngestionService {
     /** Source name of comps a reviewer entered by hand from a sold listing they looked at. */
     static final String MANUAL = "MANUAL";
 
+    /** The sale a reviewer entered is already stored, so it isn't counted again. */
+    static final class AlreadyRecorded extends RuntimeException {
+        AlreadyRecorded(String message) {
+            super(message);
+        }
+    }
+
     /**
-     * Stores one sold sale a reviewer entered by hand. The same checks as ingestion apply; a
-     * listing URL entered twice is refused as a duplicate.
+     * Stores one sold sale a reviewer entered by hand or imported from a CSV. The same checks as ingestion apply. A
+     * listing URL entered twice is one sale. A sale without a URL is one already stored when {@code copy} sales like it,
+     * the same in every field, are stored without a URL: importing the same CSV twice would otherwise count each of its
+     * sales twice, which raises the grade's confidence on no new evidence.
      *
-     * @throws IllegalArgumentException with the reason, if the sale isn't a usable comp
+     * @param copy which of the identical sales being entered this is, from 1. Two sales in one file can really be the same
+     *             in every field; the second is copy 2, so it is stored, and importing the file again stores neither
+     * @throws IllegalArgumentException with the reason, if the sale isn't a usable comp, or its URL is stored for
+     *                                  another card or with other details, so one of the two entries is wrong
+     * @throws AlreadyRecorded          if the sale is already stored
      */
     @Transactional
-    SoldComp recordManual(PriceSource.Sale sale) {
+    SoldComp recordManual(PriceSource.Sale sale, int copy) {
         String problem = problem(sale, LocalDate.now(ZoneOffset.UTC));
         if (problem == null && !MANUAL.equals(sale.source())) {
             problem = "source " + sale.source() + " is not " + MANUAL;
@@ -238,10 +251,48 @@ class CompIngestionService {
         if (problem != null) {
             throw new IllegalArgumentException(problem);
         }
-        if (comps.existsBySourceAndExternalSaleId(sale.source(), sale.externalSaleId())) {
-            throw new IllegalArgumentException("This sale is already recorded");
+        SoldComp stored = comps.findBySourceAndExternalSaleId(sale.source(), sale.externalSaleId()).orElse(null);
+        if (stored != null) {
+            if (!stored.getCatalogCardId().equals(sale.catalogCardId())) {
+                throw new IllegalArgumentException("This link is already recorded as a sale of another card");
+            }
+            if (!stored.sameSale(sale)) {
+                throw new IllegalArgumentException("This link is already recorded with a different grade, price or date");
+            }
+            throw new AlreadyRecorded("This sale is already recorded");
+        }
+        if (sale.url() == null) {
+            // Nothing in the table stops two of these at once, so they go one at a time per card.
+            jdbc.sql("select pg_advisory_xact_lock(hashtext(:key))").param("key", "manual-comp:" + sale.catalogCardId())
+                    .query((rs, n) -> 1).list();
+            if (storedWithoutUrl(sale) >= copy) {
+                throw new AlreadyRecorded("A sale with the same grade or condition, price, date, type and marketplace is already recorded. "
+                        + "If this is a different sale, add its link.");
+            }
         }
         return comps.save(new SoldComp(sale, "manual entry", Instant.now(), null));
+    }
+
+    /** How many manual comps without a URL have this sale's card, grade or condition, price, date, type and marketplace. */
+    private long storedWithoutUrl(PriceSource.Sale sale) {
+        return jdbc.sql("""
+                        select count(*) from sold_comp
+                        where source = :source and catalog_card_id = :card and url is null
+                          and grading_company is not distinct from :company and grade is not distinct from :grade
+                          and raw_condition is not distinct from :condition
+                          and price = :price and currency = :currency and sold_on = :soldOn and listing_type = :type
+                          and lower(raw ->> 'marketplace') is not distinct from lower(:marketplace)""")
+                .param("source", sale.source())
+                .param("card", sale.catalogCardId())
+                .param("company", sale.gradingCompany() == null ? null : sale.gradingCompany().name(), Types.VARCHAR)
+                .param("grade", sale.grade(), Types.NUMERIC)
+                .param("condition", sale.rawCondition() == null ? null : sale.rawCondition().name(), Types.VARCHAR)
+                .param("price", sale.price())
+                .param("currency", sale.currency())
+                .param("soldOn", sale.soldDate())
+                .param("type", sale.listingType().name())
+                .param("marketplace", sale.raw().get("marketplace"), Types.VARCHAR)
+                .query(Long.class).single();
     }
 
     /** Why a sale can't be stored as a comp, or null if it can. */

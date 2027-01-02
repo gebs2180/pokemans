@@ -65,6 +65,13 @@ class SoldComp extends AssignedIdEntity<UUID> {
         this.createdAt = Instant.now();
     }
 
+    /** Whether the sale is this comp's: the same grade or condition, price and date. */
+    boolean sameSale(PriceSource.Sale sale) {
+        return gradingCompany == sale.gradingCompany() && rawCondition == sale.rawCondition()
+                && (grade == null ? sale.grade() == null : sale.grade() != null && grade.compareTo(sale.grade()) == 0)
+                && price.compareTo(sale.price()) == 0 && currency.equals(sale.currency()) && soldOn.equals(sale.soldDate());
+    }
+
     @Override
     public UUID getId() {
         return id;
