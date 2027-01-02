@@ -271,6 +271,43 @@ describe('CardPage', () => {
     expect(sent).toEqual([file, file])
   })
 
+  it('says what happens next as soon as the collector has said which card it is', async () => {
+    const user = userEvent.setup()
+    const ask = 'Tell us which card it is under “Which card is it?”.'
+    renderCard(card({ named: false, label: 'New card' }), { ...status, nextStep: ask })
+    let answered = false
+    const fetchMock = vi.mocked(fetch)
+    const original = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+      const path = String(url)
+      if (path.endsWith('/proposed-identity')) {
+        answered = true
+        return Promise.resolve(respond(201, {}))
+      }
+      if (path.includes('/identify?')) {
+        const proposal = { id: 'pr1', source: 'DESCRIBED', description: 'Mew 151', stampUnsure: null }
+        return Promise.resolve(respond(200, { step: answered ? 'PROPOSED' : 'PICK', why: 'READER_OFF', readingId: null, readQuery: null, readLanguage: null, suggestions: [], proposal: answered ? proposal : null }))
+      }
+      if (path.endsWith('/status')) return Promise.resolve(respond(200, { ...status, nextStep: answered ? "We're checking your answer against the photos." : ask }))
+      return original(path, init)
+    })
+    // Rendered before the answers above were in place: start again with them.
+    cleanup()
+    render(
+      <MemoryRouter initialEntries={['/orgs/org1/cards/card1']}>
+        <Routes>
+          <Route path="/orgs/:orgId/cards/:cardId" element={<CardPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText(ask)).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: "Can't find it? Describe it" }))
+    await user.type(screen.getByLabelText('Describe your card'), 'Mew 151')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText("We're checking your answer against the photos.")).toBeInTheDocument()
+    expect(screen.queryByText(ask)).not.toBeInTheDocument()
+  })
+
   it('never sends an abandoned retake along with another photo', async () => {
     const user = userEvent.setup()
     failedOnNewCard.set('card1', { side: 'BACK', message: "The photo didn't upload.", left: [{ side: 'BACK', file: new File(['b'], 'back.jpg', { type: 'image/jpeg' }) }] })

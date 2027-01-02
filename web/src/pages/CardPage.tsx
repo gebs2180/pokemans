@@ -74,6 +74,8 @@ export function CardPage() {
   const [saleVersion, setSaleVersion] = useState(0)
   // Bumped when polling sees the card finish being worked on, so the offer panel reloads its status.
   const [settledVersion, setSettledVersion] = useState(0)
+  // Bumped when the collector says which card it is: what happens next changes, and both panels below say it.
+  const [answerVersion, setAnswerVersion] = useState(0)
   const onSettled = useCallback(() => setSettledVersion((v) => v + 1), [])
 
   useEffect(() => {
@@ -124,7 +126,7 @@ export function CardPage() {
   const sides: Side[] = card.lot ? ['FRONT', 'DETAIL'] : ['FRONT', 'BACK', 'DETAIL']
   const offerPanel = seller && !card.lot && (
     <OfferPanel
-      key={`offer:${photoVersion}:${settledVersion}`}
+      key={`offer:${photoVersion}:${settledVersion}:${answerVersion}`}
       orgId={orgId}
       cardId={cardId}
       frontUrl={safeHref(card.photos.find((p) => p.side === 'FRONT' && p.current)?.url)}
@@ -156,10 +158,20 @@ export function CardPage() {
             : 'Now the back: the blue Poké Ball side.'}
         </p>
       )}
-      {org != null && !starting && !card.lot && <IdentifyPanel orgId={orgId} cardId={cardId} photoVersion={photoVersion} onAnswer={reload} />}
+      {org != null && !starting && !card.lot && (
+        <IdentifyPanel
+          orgId={orgId}
+          cardId={cardId}
+          photoVersion={photoVersion}
+          onAnswer={() => {
+            reload()
+            setAnswerVersion((v) => v + 1)
+          }}
+        />
+      )}
       {seller && !contributor && !starting && !card.lot && (
         <StatusLine
-          key={`status:${photoVersion}:${saleVersion}`}
+          key={`status:${photoVersion}:${saleVersion}:${answerVersion}`}
           orgId={orgId}
           cardId={cardId}
           heading={card.label}
