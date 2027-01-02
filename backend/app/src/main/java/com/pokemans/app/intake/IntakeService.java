@@ -166,10 +166,18 @@ class IntakeService {
     CardView card(UUID orgId, UUID cardId) {
         CardItem card = requireCard(orgId, cardId);
         return IntakeViews.card(card, photos.findByCardItemIdOrderByCreatedAtAsc(card.getId()),
-                p -> blobs.presignDownload(storage.photoBucket(), p.getCropKey() != null ? p.getCropKey() : p.getStorageKey()),
+                this::thumbnail, this::thumbnail,
                 p -> new IntakeViews.SurfaceLinks(link(p.getWideCropKey()), link(p.getSurfaceKey()), link(p.getSurfaceDetailKey()),
                         link(p.getSurfaceCleanKey())),
                 frozenReason(card.getId()));
+    }
+
+    /**
+     * A short-lived link to the card crop, else the photo as uploaded: for the card's own org only (and the admin), who
+     * get it on the card page. No access check: the caller has done it.
+     */
+    URI thumbnail(Photo p) {
+        return link(p.getCropKey() != null ? p.getCropKey() : p.getStorageKey());
     }
 
     private URI link(String key) {
@@ -188,7 +196,8 @@ class IntakeService {
         Map<UUID, List<Photo>> byCard = photos.findByCardItemIdInOrderByCreatedAtAsc(items.stream().map(CardItem::getId).toList())
                 .stream()
                 .collect(Collectors.groupingBy(Photo::getCardItemId));
-        return items.stream().map(c -> IntakeViews.card(c, byCard.getOrDefault(c.getId(), List.of()), p -> null, p -> IntakeViews.SurfaceLinks.NONE, frozenReason(c.getId())))
+        return items.stream().map(c -> IntakeViews.card(c, byCard.getOrDefault(c.getId(), List.of()), p -> null, this::thumbnail,
+                        p -> IntakeViews.SurfaceLinks.NONE, frozenReason(c.getId())))
                 .toList();
     }
 

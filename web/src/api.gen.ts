@@ -2255,6 +2255,8 @@ export interface components {
             cardId: string;
             /** Format: date-time */
             due: string;
+            /** Format: uri */
+            frontUrl: string;
             label: string;
             /** @enum {string} */
             need: "LABEL_READY" | "PAYMENT_DUE" | "PAYMENT_CHECK" | "CARD_RETURNING" | "OFFER_EXPIRING" | "OFFER_READY" | "GET_OFFER" | "RETAKE" | "CONFIRM_CARD" | "CHECKING";
@@ -3054,6 +3056,8 @@ export interface components {
         };
         IntakeViewsCardView: {
             captureComplete: boolean;
+            /** Format: uri */
+            frontUrl: string;
             /** Format: uuid */
             id: string;
             label: string;

@@ -1268,7 +1268,60 @@ class OffersFlowTest {
         String card = card("Blurry");
         api.uploadPhoto(orgId, card, "FRONT", new byte[] {1, 2, 3}, seller).andExpect(status().isOk());
         api.get("/api/orgs/" + orgId + "/needs-you", seller).andExpect(jsonPath("$[0].need").value("RETAKE"))
-                .andExpect(jsonPath("$[0].sides[0]").value("FRONT")).andExpect(jsonPath("$[0].sides.length()").value(1));
+                .andExpect(jsonPath("$[0].sides[0]").value("FRONT")).andExpect(jsonPath("$[0].sides.length()").value(1))
+                .andExpect(jsonPath("$[0].frontUrl").isEmpty());
+    }
+
+    /** Home and the collection show each card's picture: its current front, the image the card's own page links to. */
+    @Test
+    void listsLinkToEachCardsCurrentFrontPhoto() throws Exception {
+        String bare = card("No photo yet");
+        String card = pricedCard("Pictured", 400);
+        api.uploadPhoto(orgId, card, "FRONT", TestImages.goodFront(), seller).andExpect(jsonPath("$.status").value("PASSED"));
+        api.uploadPhoto(orgId, card, "BACK", TestImages.goodBack(), seller).andExpect(jsonPath("$.status").value("PASSED"));
+        String first = onThePage(card);
+        // Ours to check again after new photos: home only counts it, so it gets no link.
+        String checking = api.get("/api/orgs/" + orgId + "/needs-you", seller).andReturn().getResponse().getContentAsString();
+        assertThat(JsonPath.<List<String>>read(checking, "$[?(@.cardId == '" + card + "' && @.need == 'CHECKING')].frontUrl")).containsExactly((String) null);
+        assess(card);
+        api.postJson(offers(card), "", seller).andExpect(status().isCreated());
+        assertThat(inNeeds(card)).isEqualTo(first);
+
+        // A newer front that passes takes its place; one that fails doesn't.
+        api.uploadPhoto(orgId, card, "FRONT", TestImages.goodFront(), seller).andExpect(jsonPath("$.status").value("PASSED"));
+        api.uploadPhoto(orgId, card, "FRONT", new byte[] {1, 2, 3}, seller).andExpect(jsonPath("$.status").value("RETAKE"));
+        String second = onThePage(card);
+        assertThat(second).isNotEqualTo(first);
+        assertThat(inNeeds(card)).isEqualTo(second);
+        String collection = api.get("/api/orgs/" + orgId + "/collections/" + collectionId, seller).andReturn().getResponse().getContentAsString();
+        assertThat(JsonPath.<List<String>>read(collection, "$.cards[?(@.id == '" + card + "')].frontUrl")).singleElement()
+                .satisfies(url -> assertThat(object(url)).isEqualTo(second));
+        assertThat(JsonPath.<List<String>>read(collection, "$.cards[?(@.id == '" + bare + "')].frontUrl")).containsExactly((String) null);
+
+        // Nobody else gets a list to read a link from: not another seller, nor a buyer.
+        for (JwtRequestPostProcessor other : List.of(api.user("auth0|other-" + UUID.randomUUID(), List.of()), buyer("Curious Buyer"))) {
+            api.get("/api/orgs/" + orgId + "/needs-you", other).andExpect(status().isNotFound());
+            api.get("/api/orgs/" + orgId + "/collections/" + collectionId, other).andExpect(status().isNotFound());
+        }
+    }
+
+    /** The stored object behind the current front on the card's own page; the page's frontUrl has to be the same one. */
+    private String onThePage(String card) throws Exception {
+        String page = api.get("/api/orgs/" + orgId + "/cards/" + card, seller).andReturn().getResponse().getContentAsString();
+        List<String> current = JsonPath.read(page, "$.photos[?(@.side == 'FRONT' && @.current == true)].url");
+        assertThat(object(JsonPath.read(page, "$.frontUrl"))).isEqualTo(object(current.getFirst()));
+        return object(current.getFirst());
+    }
+
+    private String inNeeds(String card) throws Exception {
+        String needs = api.get("/api/orgs/" + orgId + "/needs-you", seller).andReturn().getResponse().getContentAsString();
+        return object(JsonPath.<List<String>>read(needs, "$[?(@.cardId == '" + card + "')].frontUrl").getFirst());
+    }
+
+    /** A link without its signature, which differs each time. */
+    private static String object(String url) {
+        assertThat(url).contains("X-Amz-Expires=900");
+        return url.substring(0, url.indexOf('?'));
     }
 
     @Test
