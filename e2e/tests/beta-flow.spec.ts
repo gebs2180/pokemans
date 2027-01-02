@@ -225,6 +225,24 @@ test('anyone can read how it works without logging in', async ({ page }) => {
   await expectNoSideScroll(page)
 })
 
+test('the installed app opens the newest page, and the saved one without a connection', async ({ browser }, testInfo) => {
+  const { viewport, baseURL } = testInfo.project.use
+  const context = await browser.newContext({ viewport, baseURL, serviceWorkers: 'allow' })
+  const page = await context.newPage()
+  await page.goto('/')
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true)
+
+  const opened = await page.goto('/how-it-works')
+  expect(opened!.fromServiceWorker()).toBe(true)
+  await expect(page.getByRole('heading', { level: 1, name: 'How it works' })).toBeVisible()
+
+  await context.setOffline(true)
+  await page.goto('/how-it-works')
+  // The saved page and its scripts ran, and say what's wrong: not the browser's own error page.
+  await expect(page.getByText(/Rawmark couldn't reach its server/)).toBeVisible()
+  await context.close()
+})
+
 test('a raw card goes from photos to an offer, a sale, its arrival and its payment', async ({ browser }, testInfo) => {
   const tag = `${testInfo.project.name}-${Date.now().toString(36)}`
   const handle = `@seller-${tag}`
