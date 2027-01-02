@@ -181,6 +181,17 @@ export function OfferPanel({
   // Nobody can sell or buy at this price any more, so it must never look like an offer. A posted or sold card keeps its
   // price past the offer's own end date.
   const ended = offer != null && !live && (soldAtThisOffer || cancelled || !!offer.voided || offer.expired)
+  // Until an offer made since we cancelled: one from before it, in another tab say, isn't the seller moving on, and they
+  // may still have the label.
+  const madeBefore = offer != null && !!listing?.undone && new Date(offer.createdAt) < new Date(listing.undone.at)
+  const cancelNotice = listing?.status === 'CANCELLED' && (cancelled || madeBefore) && (
+    <p className="alert alert-danger">
+      We cancelled the sale
+      {listing.undone && ` on ${shortDate(listing.undone.at)}: ${sentence(listing.undone.reason)}`}. Don't ship the card, and
+      don't use its label. If you already shipped it, tell us and we'll help get it back. If the buyer
+      already paid you, contact us about settling that.
+    </p>
+  )
   // Only offer the button when asking can work; otherwise say what happens first.
   const askButton = (text: string) =>
     status?.canOffer ? (
@@ -228,16 +239,10 @@ export function OfferPanel({
           {askButton('Get your instant offer')}
         </>
       )}
+      {cancelNotice}
       {offer && ended && (
         <>
-          {cancelled ? (
-            <p className="alert alert-danger">
-              We cancelled the sale
-              {listing.undone && ` on ${shortDate(listing.undone.at)}: ${sentence(listing.undone.reason)}`}. Don't ship the card, and
-              don't use its label. If you already shipped it, tell us and we'll help get it back. If the buyer
-              already paid you, contact us about settling that.
-            </p>
-          ) : soldAtThisOffer ? (
+          {cancelled ? null : soldAtThisOffer ? (
             sold
           ) : offer.voided ? (
             <p className="alert alert-warning">

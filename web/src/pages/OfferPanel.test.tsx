@@ -377,6 +377,23 @@ describe('OfferPanel', () => {
     expect(screen.getByText(/Your last offer was \$419\.98\. It no longer stands/)).toBeInTheDocument()
   })
 
+  it.each<[string, Partial<Offer>, number]>([
+    ['made before we cancelled', { createdAt: '2026-10-20T10:00:00Z' }, 1],
+    ['made before, and expired', { createdAt: '2026-10-20T10:00:00Z', expired: true }, 1],
+    ['made before, and withdrawn', { createdAt: '2026-10-20T10:00:00Z', voided: { reason: 'The price has changed.', at: '2026-10-22T10:00:00Z' } }, 1],
+    ['made since', { createdAt: '2026-10-22T10:00:00Z' }, 0],
+  ])('says not to ship a cancelled sale beside another offer, %s', async (_, over, notices) => {
+    const listing = {
+      id: 'l1', offerId: 'offer1', status: 'CANCELLED' as const, listedAt: '2026-10-19T10:00:00Z', expiresAt: '2026-11-02T10:00:00Z',
+      closedAt: '2026-10-20T10:00:00Z', buyer: null, label: null, outcome: null, undone: { reason: 'buyer closed', at: '2026-10-21T10:00:00Z' }, progress: null,
+    }
+    stubApi([{ offer: offer({ id: 'offer2', ...over }), listing }], address)
+    render(<OfferPanel orgId="org1" cardId="card1" />)
+
+    expect(await screen.findByRole('button', { name: /Sell for|Get a new offer/ })).toBeInTheDocument()
+    expect(screen.queryAllByText(/Don't ship the card/)).toHaveLength(notices)
+  })
+
   it("doesn't promise a new offer to a card that can't get one", async () => {
     const overLimit: CardStatus = { ...ready, stage: 'OVER_LIMIT', canOffer: false, nextStep: 'Instant offers go up to $5,000.' }
     stubApi([{ offer: offer({ expired: true }), listing: null }], address, undefined, overLimit)
