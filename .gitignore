@@ -24,3 +24,7 @@ __pycache__/
 .env.*
 !.env.example
 *.local
+
+# Card results, owners and consent dates (docs/grading-dataset.md)
+analysis/grading/*.csv
+analysis/grading/*.json
