@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
@@ -308,6 +308,9 @@ describe('Joining', () => {
 
 describe('How it works', () => {
   it('is open to a stranger, and says who runs it, who pays and the limit', async () => {
+    // A signed-out browser has no login to renew, and asking the API for anything would send them to the login page.
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
     page('/how-it-works')
     expect(screen.getByRole('heading', { level: 1, name: 'How it works' })).toBeInTheDocument()
     expect(screen.getByText(/run by Zach/)).toBeInTheDocument()
@@ -315,6 +318,9 @@ describe('How it works', () => {
     expect(screen.getAllByText(/pays you/).length).toBeGreaterThan(0)
     expect(screen.queryByText(/APP NAME/)).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /terms/i })).not.toBeInTheDocument()
+    await act(async () => {})
+    expect(auth0.getAccessTokenSilently).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it('says how to reach us', () => {

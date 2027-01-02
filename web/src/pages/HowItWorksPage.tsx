@@ -79,10 +79,12 @@ function Selling() {
 
 function Buying() {
   const policy = usePolicy()
+  const { isAuthenticated } = useAuth0()
   return (
     <section>
       <h2>Buying a card</h2>
-      <StartBuyingLink />
+      {/* It asks the API where they stand, which sends anyone signed out to the login page: this page is open to all. */}
+      {isAuthenticated && <StartBuyingLink />}
       <ul>
         <li>
           <strong>Cards for sale</strong> shows the photos each price was based on. The first buyer to accept gets the card at that price.

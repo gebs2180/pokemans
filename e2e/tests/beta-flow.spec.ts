@@ -214,6 +214,17 @@ async function ship(collector: Page, cardUrl: string) {
   await expect(collector.getByText(/Tracking 9400/)).toBeVisible()
 }
 
+test('anyone can read how it works without logging in', async ({ page }) => {
+  await page.goto('/how-it-works')
+  await expect(page.getByRole('heading', { level: 1, name: 'How it works' })).toBeVisible()
+  await page.getByRole('heading', { name: 'Buying a card' }).scrollIntoViewIfNeeded()
+  // Anything on the page that needs a login would have sent them to it by now.
+  await page.waitForLoadState('networkidle')
+  await expect(page).toHaveURL(/\/how-it-works$/)
+  await expect(page.getByRole('heading', { name: 'Buying a card' })).toBeVisible()
+  await expectNoSideScroll(page)
+})
+
 test('a raw card goes from photos to an offer, a sale, its arrival and its payment', async ({ browser }, testInfo) => {
   const tag = `${testInfo.project.name}-${Date.now().toString(36)}`
   const handle = `@seller-${tag}`
