@@ -40,19 +40,29 @@ export function ShippingChargesPage() {
           <p className="muted small">
             {b.labels} label{b.labels === 1 ? '' : 's'} billed: {money(b.postage)} postage, {money(b.insurance)} insurance
           </p>
-          <div className="scroll">
-            <table className="table">
+          <div className="scroll stacks stacks-wide">
+            <table className="table whole-words">
+              <thead>
+                <tr>
+                  <th>Bought</th>
+                  <th>Service</th>
+                  <th>Tracking</th>
+                  <th>Postage</th>
+                  <th>Insurance</th>
+                  <th>Note</th>
+                </tr>
+              </thead>
               <tbody>
                 {b.lines.map((l) => (
                   <tr key={l.listingId} className={l.billed ? undefined : 'muted'}>
-                    <td>{new Date(l.boughtAt).toLocaleDateString()}</td>
-                    <td>
+                    <td className="whole" data-label="Bought">{new Date(l.boughtAt).toLocaleDateString()}</td>
+                    <td data-label="Service">
                       {l.carrier} {l.service}
                     </td>
-                    <td className="muted">{l.trackingCode}</td>
-                    <td>{money(l.postage)}</td>
-                    <td>{money(l.insurance)}</td>
-                    <td>
+                    <td className="muted code" data-label="Tracking">{l.trackingCode}</td>
+                    <td className="whole" data-label="Postage">{money(l.postage)}</td>
+                    <td className="whole" data-label="Insurance">{money(l.insurance)}</td>
+                    <td data-label="Note">
                       {!l.billed && 'Not billed: deal cancelled'}
                       {l.refund && `${l.billed ? '' : '; '}refund ${l.refund}`}
                     </td>
