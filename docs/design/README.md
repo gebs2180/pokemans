@@ -1,12 +1,39 @@
 # Design directions, 2027-01-02
 
-**Status: waiting for Zach to choose.** Nothing in `web/` has changed. Zach asked for much more sophisticated UX after comparing ours with competitors'. He named GradeValue and CardGrade.io "for starters" ([how we compare](#gradevalue-and-cardgradeio)), but not what he dislikes, so the three directions are far apart on purpose: which one he likes tells us what he meant.
+**Status: the recommended approach is liked, the look is waiting for Zach.** He said the recommendations are a better approach than today's, and that his main concern is the theme, CSS and layout: it should look state of the art (2027-01-02). [The new look](#the-new-look) answers that. Nothing in `web/` has changed. Zach asked for much more sophisticated UX after comparing ours with competitors'. He named GradeValue and CardGrade.io "for starters" ([how we compare](#gradevalue-and-cardgradeio)), but not what he dislikes, so the three directions are far apart on purpose: which one he likes tells us what he meant.
 
 **Try them:** https://claude.ai/artifact/KnWUxbq4ieCvyhspCGZxbQ (private to Zach), or open [prototype/index.html](prototype/index.html). Each has the same six screens, beside today's app, in light and dark. They're clickable: sell the lynx, ship it, get paid, or say you haven't been.
 
 **Recommendation: Showcase**, plus the "whose move is it" line from Ticket. [Why, and the plan](#recommendation).
 
 ![Home: today, Showcase, Binder and Ticket](img/compare-home.jpg)
+
+## The new look
+
+**Try it:** https://claude.ai/artifact/N6Dpmy9hHcmAJ9CmF3Atvh (private to Zach), or open [look/index.html](look/index.html). It fills the screen on a phone and has its own desktop layout.
+
+![The new look: home, offer, sale and market, then home and offer in dark](img/new-look.jpg)
+
+It builds on Showcase, replaces its flat colour fields, and adds Binder's grid for the other cards and Ticket's "Your move".
+
+- **Colour comes from the card.** The interface is paper and ink. The page is lit by a blurred copy of the card's photo, so every card looks different and there's no brand colour to tire of. It needs no pixel reading, which removes the field-colour problem listed under Recommendation.
+- **The card feels real.** It tilts under a finger or mouse and its foil catches the light. At rest it shows its true colours. **Buyers never get these effects:** they judge condition from the photos.
+- **One typeface, strong scale.** Geist, with the price at 64–92 px and tight tracking, and everything else quiet.
+- **Movement with a job.** The card glides from Home to its offer to its sale. Digits and bars settle with a spring. All of it stops under reduced motion.
+- **Layout.** One clear action per screen, soft panels instead of outlined boxes, a floating tab bar on phones. On a desktop, the card stays beside the details as you scroll.
+
+| Token | Light | Dark |
+|---|---|---|
+| Background, ink | `#f3f2f0`, `#131314` | `#0c0c0d`, `#f5f4f2` |
+| Quiet text | `#454448` | `#d0ced2` |
+| Panel | white at 90% | `#1b1b1e` at 90% |
+| Needs you, paid | `#9a3d00`, `#0c6b3d` | `#ffb27d`, `#7bdba6` |
+| Card light | 48% | 33% |
+| Shape | 28 px panels and buttons, 32 px sheets | the same |
+
+**Checked** by script at 360 and 1280 px, in both themes: text contrast against the actual pixels behind it, text and button sizes, sideways scrolling, and the whole sale by clicking. **Not checked:** a real phone, older phones' speed, a screen reader, or real photos. Very pale or very dark cards could shift the contrast, so the real build needs a limit on the light and a test with such cards.
+
+**To build it:** the plan below still holds. This look becomes stage 2, and it's plain CSS plus about 40 lines of script, with no new library except the self-hosted font. The card gliding between screens needs the browser's view transitions; without them, screens simply change.
 
 ## What's weak today
 
