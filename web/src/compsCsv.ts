@@ -109,7 +109,7 @@ export function compsFromCsv(text: string, number: string | null, today: string)
     if (!(price > 0)) return skip('no price')
     const type = get(r, 'listing_type').toUpperCase() as ListingType
     const url = listingUrl(get(r, 'url'))
-    if (url === undefined) return skip('its link is not a listing's web address: fix it, or leave it empty')
+    if (url === undefined) return skip("its link is not a listing's web address: fix it, or leave it empty")
     const comp: CompRequest = {
       gradingCompany: grader,
       grade,
