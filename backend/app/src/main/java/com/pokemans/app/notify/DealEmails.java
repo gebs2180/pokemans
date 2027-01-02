@@ -97,6 +97,8 @@ class DealEmails {
             }
             case PAYMENT_CONFIRMED -> {
                 cancelPending(event, Template.PAYMENT_REMINDER, "The seller confirmed payment", now);
+                // It asks them to.
+                cancelPending(event, Template.BUYER_PAID, "The seller confirmed payment", now);
                 cancelPending(event, Template.DEAL_RESOLVED, "The seller confirmed payment", now);
             }
             case RETURNED -> {
@@ -114,6 +116,7 @@ class DealEmails {
                 cancelToShip(event, "The deal was cancelled", now);
                 cancelPending(event, Template.CARD_SHIPPED, "The deal was cancelled", now);
                 cancelPending(event, Template.DEAL_RESOLVED, "The deal was cancelled", now);
+                cancelPending(event, Template.BUYER_PAID, "The deal was cancelled", now);
                 cancelPending(event, Template.PAYMENT_REMINDER, "The deal was cancelled", now);
                 deals.cancelled(event.listingId()).ifPresent(c -> cancelled(c, now));
             }
@@ -195,11 +198,12 @@ class DealEmails {
         }
     }
 
+    /** The buyer's word alone, so neither the subject nor the text says the money came: only the seller can. */
     private void paid(Deal d, Instant now) {
         String title = d.card().title();
         BigDecimal amount = d.pricePaid() == null ? d.price() : d.pricePaid();
         notifier.queue(key(Template.BUYER_PAID, d), Template.BUYER_PAID, d.sellerUserId(), d.sellerOrgId(), d.listingId(),
-                EmailContent.of("Paid: " + title,
+                EmailContent.of("Buyer says they paid you: " + title,
                         List.of("The buyer says they paid you " + money(amount) + " for the " + title + ".",
                                 "Once the money is in your account, confirm it on the card's page. If it isn't, say so there and we'll look into it."),
                         "Confirm payment", sellerLink(d), DEAL_FOOTER),

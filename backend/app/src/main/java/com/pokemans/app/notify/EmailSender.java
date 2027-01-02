@@ -106,6 +106,8 @@ class EmailSender {
         }
         return switch (c.template()) {
             case PAYMENT_REMINDER -> deals.deal(c.listingId()).filter(Deals.Deal::owed).isPresent() ? null : NOT_OWED;
+            // It asks the seller to confirm.
+            case BUYER_PAID -> deals.deal(c.listingId()).filter(d -> !d.confirmed()).isPresent() ? null : OVERTAKEN;
             case CARD_SHIPPED -> deals.deal(c.listingId()).filter(Deals.Deal::awaitingArrival).isPresent() ? null : OVERTAKEN;
             // Gone with the deal, or once that decision no longer stands. The blank line ends the paragraph, so a longer one doesn't match.
             case DEAL_RESOLVED -> deals.deal(c.listingId()).filter(d -> d.resolution() != null && c.text().contains(DealEmails.decided(d) + "\n\n")).isPresent() ? null : OVERTAKEN;
