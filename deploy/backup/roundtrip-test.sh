@@ -102,7 +102,7 @@ run() {
     -e PHOTO_BUCKET=photo-bucket -e BACKUP_BUCKET=backup-bucket -e BACKUP_AGE_RECIPIENT="$recipient" \
     -e RCLONE_CONFIG_PHOTOS_TYPE=alias -e RCLONE_CONFIG_PHOTOS_REMOTE=/data/photos \
     -e RCLONE_CONFIG_BACKUPS_TYPE=alias -e RCLONE_CONFIG_BACKUPS_REMOTE=/data/backups \
-    -e OFFSITE_REMOTE=:local: -e OFFSITE_PATH=/data/offsite "$@"
+    -e OFFSITE_REMOTE=:local: -e OFFSITE_PATH=/data/offsite -e DISK_WARN_PERCENT="${disk_warn:-101}" "$@"
 }
 
 step "backup.sh and backup-check.sh"
@@ -134,6 +134,16 @@ run "$image" cmp "/data/photos/photo-bucket/org/card/back side.png" /data/out/ba
 step "A wrong key fails the restore test"
 if out=$(run -e AGE_IDENTITY="$wrong" "$image" restore-test.sh 2>&1); then fail "restore-test.sh passed with the wrong key"; fi
 grep -q "couldn't decrypt" <<< "$out" || fail "restore-test.sh failed for another reason: $out"
+
+step "A filling disk fails the check, unless it has a ping of its own"
+if out=$(disk_warn=0 run "$image" backup-check.sh 2>&1); then fail "backup-check.sh passed with the disk over the limit"; fi
+grep -q 'disk is .* full' <<< "$out" || fail "backup-check.sh failed for another reason: $out"
+# Nothing listens on that port: a ping that can't be sent doesn't fail the backup check either.
+out=$(disk_warn=0 run -e DISK_HEALTHCHECK_URL=http://127.0.0.1:9/disk "$image" backup-check.sh 2>&1) \
+  || fail "backup-check.sh failed on the disk with DISK_HEALTHCHECK_URL set: $out"
+grep -q "couldn't ping DISK_HEALTHCHECK_URL" <<< "$out" || fail "the disk ping wasn't tried: $out"
+if disk_warn=0 run "$image" backup-check.sh --disk-only > /dev/null 2>&1; then fail "--disk-only passed a full disk"; fi
+run "$image" backup-check.sh --disk-only > /dev/null || fail "--disk-only failed with room to spare"
 
 step "A missing encrypted photo fails the check"
 run "$image" rm "/data/backups/backup-bucket/photos-age/org/card/front.jpg.age"

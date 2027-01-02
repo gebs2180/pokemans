@@ -16,7 +16,8 @@ while true; do
   if backup.sh; then
     backup-check.sh || echo "backup-check: FAILED at $(date -u +%FT%TZ)" >&2
   else
-    # No check after a failed backup: the missed ping already shows it.
+    # No check after a failed backup: the missed ping already shows it. A full disk is a likely cause, though.
     echo "backup: FAILED at $(date -u +%FT%TZ)" >&2
+    backup-check.sh --disk-only || true
   fi
 done
