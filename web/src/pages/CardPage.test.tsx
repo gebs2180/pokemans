@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
-import type { CardStatus, CardView, ContainerDetail, PhotoView } from '../api'
+import { waitingPhotos, type CardStatus, type CardView, type ContainerDetail, type PhotoView } from '../api'
 import { respond } from '../test/auth0'
 import { CardPage, LikelyGrade } from './CardPage'
 import { ContainerPage } from './ContainerPage'
@@ -187,6 +187,55 @@ describe('CardPage', () => {
 
     const back = screen.getByRole('region', { name: 'Back photo' })
     expect(await within(back).findByRole('alert')).toHaveTextContent('Photos must be JPEG or PNG')
+  })
+
+  it("doesn't reload the panels, and what's typed in them, when no photo got through", async () => {
+    const user = userEvent.setup({ applyAccept: false })
+    renderCard(card())
+    const loads = () => vi.mocked(fetch).mock.calls.filter(([url]) => /\/identify\?|\/status$|\/sale$/.test(String(url))).length
+    const input = await screen.findByLabelText('Choose a back photo')
+    await waitFor(() => expect(loads()).toBeGreaterThanOrEqual(3))
+    const before = loads()
+    await user.upload(input, new File(['x'], 'back.heic', { type: 'image/heic' }))
+    expect(await screen.findByText('Photos must be JPEG or PNG')).toBeInTheDocument()
+    expect(loads()).toBe(before)
+  })
+
+  it('reloads the panels when the answer to a stored photo is lost, since it may have got through', async () => {
+    const user = userEvent.setup()
+    renderCard(card())
+    const fetchMock = vi.mocked(fetch)
+    const original = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+      const path = String(url)
+      if (path.endsWith('/photos')) return Promise.resolve(respond(200, { photoId: 'ph1', url: 'https://storage/x', method: 'PUT', headers: {}, expiresAt: '2099-01-01T00:00:00Z' }))
+      if (path === 'https://storage/x') return Promise.resolve(new Response(null, { status: 200 }))
+      if (path.endsWith('/confirm')) return Promise.reject(new TypeError('Failed to fetch'))
+      return original(path, init)
+    })
+    const sales = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/sale')).length
+    const input = await screen.findByLabelText('Choose a back photo')
+    await waitFor(() => expect(sales()).toBe(1))
+    await user.upload(input, new File(['b'], 'back.jpg', { type: 'image/jpeg' }))
+    await screen.findByRole('button', { name: 'Send the same photo again' })
+    await waitFor(() => expect(sales()).toBe(2))
+  })
+
+  it('forgets photos still to send once the seller leaves the page, and no other card\'s', async () => {
+    const user = userEvent.setup()
+    renderCard(card({ captureComplete: false, missingSides: ['BACK'], photos: [photo({})] }))
+    const fetchMock = vi.mocked(fetch)
+    const original = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url: string | URL | Request, init?: RequestInit) =>
+      String(url).endsWith('/photos') ? Promise.reject(new TypeError('Failed to fetch')) : original(url as string, init),
+    )
+    await user.upload(await screen.findByLabelText('Take back photo'), new File(['b'], 'back.jpg', { type: 'image/jpeg' }))
+    await screen.findByRole('button', { name: 'Send the same photo again' })
+    expect([...waitingPhotos.values()]).toEqual(['card1'])
+    waitingPhotos.set({}, 'card2')
+    cleanup()
+    expect([...waitingPhotos.values()]).toEqual(['card2'])
+    waitingPhotos.clear()
   })
 
   it("doesn't count attempts when no photo has passed", async () => {

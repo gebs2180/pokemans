@@ -51,6 +51,11 @@ export function failedUpload(err: unknown, left: Shot[]): FailedUpload {
   return { side: left[0].side, message: message(err), left: kept }
 }
 
+/** Forgets a card's photos still to send: the seller left its page, so they're gone, and logging in loses nothing more. */
+export function dropWaitingPhotos(cardId: string) {
+  for (const [shot, card] of waitingPhotos) if (card === cardId) waitingPhotos.delete(shot)
+}
+
 /** From the page that made the card to the card's own page, which takes the retry. In memory only: a file can't go in a link. */
 export const failedOnNewCard = new Map<string, FailedUpload>()
 

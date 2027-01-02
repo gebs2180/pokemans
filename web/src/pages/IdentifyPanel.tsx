@@ -44,7 +44,7 @@ type Answer = {
  * and back pass, or the catalog search when it can't help. Every answer is a proposal: the admin still
  * confirms the card's identity from its photos, and nothing is priced from it.
  *
- * @param photoVersion bumped after each upload, so a finished capture starts the reading
+ * @param photoVersion bumped when a photo gets through, so a finished capture starts the reading
  * @param onAnswer     the collector answered: the card's name changes
  */
 export function IdentifyPanel({
