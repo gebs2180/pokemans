@@ -7,6 +7,7 @@ import com.pokemans.app.condition.PreGradeFailures;
 import com.pokemans.app.intake.CardItems;
 import com.pokemans.app.valuation.CardInputs;
 import com.pokemans.app.valuation.UnvaluedReason;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
@@ -43,29 +44,46 @@ class CardStatusService {
      * @param sellersWord true while the card waits on the seller saying something: after a sale, that they were paid or
      *                    the card's back; while identifying, which card it is
      * @param waitingSince while the card waits on us (identifying, assessing, pricing), since when; else null
+     * @param offer    the offer while it can be taken up ({@link Stage#OFFERED}), else null: not once it has ended, been
+     *                 withdrawn, posted or sold
      */
     record CardStatus(UUID cardId, Stage stage, String identity, String nextStep, boolean canOffer, Assessments.Summary condition,
-                      Instant deadline, boolean sellersWord, Instant waitingSince) {
+                      Instant deadline, boolean sellersWord, Instant waitingSince, LiveOffer offer) {
 
         CardStatus(UUID cardId, Stage stage, String identity, String nextStep, boolean canOffer) {
-            this(cardId, stage, identity, nextStep, canOffer, null, null, false, null);
+            this(cardId, stage, identity, nextStep, canOffer, null, null, false, null, null);
         }
 
         CardStatus withCondition(Assessments.Summary summary) {
-            return new CardStatus(cardId, stage, identity, nextStep, canOffer, summary, deadline, sellersWord, waitingSince);
+            return new CardStatus(cardId, stage, identity, nextStep, canOffer, summary, deadline, sellersWord, waitingSince, offer);
         }
 
         CardStatus withDeadline(Instant at) {
-            return new CardStatus(cardId, stage, identity, nextStep, canOffer, condition, at, sellersWord, waitingSince);
+            return new CardStatus(cardId, stage, identity, nextStep, canOffer, condition, at, sellersWord, waitingSince, offer);
         }
 
         CardStatus withSellersWord(boolean waiting) {
-            return new CardStatus(cardId, stage, identity, nextStep, canOffer, condition, deadline, waiting, waitingSince);
+            return new CardStatus(cardId, stage, identity, nextStep, canOffer, condition, deadline, waiting, waitingSince, offer);
         }
 
         CardStatus withWaitingSince(Instant since) {
-            return new CardStatus(cardId, stage, identity, nextStep, canOffer, condition, deadline, sellersWord, since);
+            return new CardStatus(cardId, stage, identity, nextStep, canOffer, condition, deadline, sellersWord, since, offer);
         }
+
+        /** The offer's own price and end, from the row its page reads. */
+        CardStatus withOffer(CardOffer o) {
+            return new CardStatus(cardId, stage, identity, nextStep, canOffer, condition, o.getExpiresAt(), sellersWord, waitingSince,
+                    new LiveOffer(o.getPrice(), o.getExpiresAt()));
+        }
+    }
+
+    /**
+     * An offer the seller can take up now, with the figures the card's page shows: stored with the offer, never worked out again.
+     *
+     * @param price     the firm price
+     * @param goodUntil when it ends
+     */
+    record LiveOffer(BigDecimal price, Instant goodUntil) {
     }
 
     /**
@@ -85,8 +103,9 @@ class CardStatusService {
      * @param sides for a retake, the sides to take again
      * @param frontUrl a short-lived link to the card's current front photo; null without one, and for {@link Need#CHECKING},
      *                 which home only counts
+     * @param offer    for an offer to take up, its price and end as on the card's page; else null
      */
-    record NeedsYou(UUID cardId, String label, Need need, Instant due, List<String> sides, URI frontUrl) {
+    record NeedsYou(UUID cardId, String label, Need need, Instant due, List<String> sides, URI frontUrl, LiveOffer offer) {
     }
 
     /** An offer this close to ending says so, on top of saying it's ready. */
@@ -152,10 +171,10 @@ class CardStatusService {
             }
             boolean wanted = need != null && (selling || !OFFER_NUDGES.contains(need));
             Instant due = need == Need.CHECKING ? status.waitingSince() : status.deadline();
-            return wanted ? new NeedsYou(card.id(), card.label(), need, due, sides, null) : null;
+            return wanted ? new NeedsYou(card.id(), card.label(), need, due, sides, null, status.offer()) : null;
         }).filter(Objects::nonNull).toList();
         Map<UUID, URI> fronts = cardItems.frontUrls(needs.stream().filter(n -> n.need() != Need.CHECKING).map(NeedsYou::cardId).toList());
-        return needs.stream().map(n -> new NeedsYou(n.cardId(), n.label(), n.need(), n.due(), n.sides(), fronts.get(n.cardId()))).toList();
+        return needs.stream().map(n -> new NeedsYou(n.cardId(), n.label(), n.need(), n.due(), n.sides(), fronts.get(n.cardId()), n.offer())).toList();
     }
 
     /**
@@ -209,7 +228,7 @@ class CardStatusService {
         if (latest.isPresent()) {
             return new CardStatus(cardId, Stage.OFFERED, identity(offers.identity(latest.orElseThrow().getId())),
                     "You have an offer: sell at it, or let it expire.", false)
-                    .withDeadline(latest.orElseThrow().getExpiresAt());
+                    .withOffer(latest.orElseThrow());
         }
         OfferService.Quote quote = offers.quote(cardId);
         CardInputs in = quote.value().inputs();

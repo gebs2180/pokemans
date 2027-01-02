@@ -2244,11 +2244,17 @@ export interface components {
             deadline: string;
             identity: string;
             nextStep: string;
+            offer: components["schemas"]["CardStatusServiceLiveOffer"];
             sellersWord: boolean;
             /** @enum {string} */
             stage: "PHOTOS" | "LOT" | "IDENTIFYING" | "ASSESSING" | "PRICING" | "NO_OFFER" | "OVER_LIMIT" | "READY" | "OFFERED" | "LISTED" | "SOLD" | "SHIPPED" | "ARRIVED" | "PAID" | "RETURNED";
             /** Format: date-time */
             waitingSince: string;
+        };
+        CardStatusServiceLiveOffer: {
+            /** Format: date-time */
+            goodUntil: string;
+            price: number;
         };
         CardStatusServiceNeedsYou: {
             /** Format: uuid */
@@ -2260,6 +2266,7 @@ export interface components {
             label: string;
             /** @enum {string} */
             need: "LABEL_READY" | "PAYMENT_DUE" | "PAYMENT_CHECK" | "CARD_RETURNING" | "OFFER_EXPIRING" | "OFFER_READY" | "GET_OFFER" | "RETAKE" | "CONFIRM_CARD" | "CHECKING";
+            offer: components["schemas"]["CardStatusServiceLiveOffer"];
             sides: string[];
         };
         CatalogControllerCardIdentificationView: {
