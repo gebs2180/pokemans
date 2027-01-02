@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { apiPath, shortDate, SIDE_LABEL, useApi, type Membership, type NeedsYouItem } from '../api'
-import { Chip, LoadError, type Tone } from '../ui'
+import { Chip, LoadError, RefreshError, type Tone } from '../ui'
 import { useLoad } from '../useLoad'
 
 /** The chip and the line under it: what's waiting, and by when. */
@@ -44,7 +44,7 @@ function describe(item: NeedsYouItem): { chip: string; tone: Tone; detail: strin
  */
 export function NeedsYou({ orgs }: { orgs: Membership[] }) {
   const api = useApi()
-  const { data, error, reload } = useLoad(async () => {
+  const { data, error, refreshError, reload } = useLoad(async () => {
     const lists = await Promise.all(
       orgs.map(async (org) => {
         const items = await api<NeedsYouItem[]>('GET', apiPath`/api/orgs/${org.orgId}/needs-you`)
@@ -56,13 +56,15 @@ export function NeedsYou({ orgs }: { orgs: Membership[] }) {
   }, [api, orgs.map((o) => o.orgId).join()], { keepFresh: true })
 
   if (error) return <LoadError what="We couldn't load what needs you" message={error} onRetry={reload} />
-  if (!data || data.length === 0) return null
+  const stale = <RefreshError message={refreshError} onRetry={reload} />
+  if (!data || data.length === 0) return stale
   const waiting = data.filter((item) => item.need !== 'CHECKING')
   const checking = data.length - waiting.length
 
   return (
     <section aria-label="Needs you">
       <h2>Needs you</h2>
+      {stale}
       {waiting.length === 0 && <p className="muted">Nothing needs you right now.</p>}
       <ul className="tile-list">
         {waiting.map((item) => {

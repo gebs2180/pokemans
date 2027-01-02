@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ApiError, inBackground } from './api'
 import { message } from './format'
 
 /** Photo links last 15 minutes (the backend's downloadUrlTtl): well inside that, with a minute between checks. */
@@ -12,7 +13,8 @@ const STUCK_MS = 30_000
  * and gives a {@code refreshError} instead, until a reload works.
  *
  * {@code reload} replaces a load still on its way: call it after a change, whose answer an older load can't have.
- * {@code poll} leaves it alone: call it on a timer, or answers slower than the timer would never show.
+ * {@code poll} leaves it alone: call it on a timer, or answers slower than the timer would never show. It never goes to
+ * the login page either ({@link inBackground}).
  * {@code recheck} drops what's shown and loads it again: for when a change may have gone through, so the old data may be wrong.
  * {@code put} takes the new data from a change's own answer, with nothing left to load.
  *
@@ -37,6 +39,9 @@ export function useLoad<T>(loader: () => Promise<T>, deps: unknown[], { keepFres
   const pendingSince = useRef<number | null>(null)
   const freshAt = useRef<number | null>(null)
   const cancel = useRef(() => {})
+  const byItself = useRef(false)
+  // Nothing it loads by itself can work until someone logs in again, which takes a load they ask for.
+  const loggedOut = useRef(false)
 
   useEffect(() => {
     let cancelled = false
@@ -45,16 +50,20 @@ export function useLoad<T>(loader: () => Promise<T>, deps: unknown[], { keepFres
     }
     const started = Date.now()
     pendingSince.current = started
-    load()
+    const run = byItself.current ? inBackground(load) : load()
+    byItself.current = false
+    run
       .then((value) => {
         if (cancelled) return
         pendingSince.current = null
         freshAt.current = started
+        loggedOut.current = false
         setState({ data: value, failure: null })
       })
       .catch((e: unknown) => {
         if (cancelled) return
         pendingSince.current = null
+        loggedOut.current = e instanceof ApiError && e.status === 401
         setState((s) => ({ ...s, failure: message(e) }))
       })
     return () => {
@@ -69,7 +78,10 @@ export function useLoad<T>(loader: () => Promise<T>, deps: unknown[], { keepFres
   }, [])
 
   const poll = useCallback(() => {
-    if (pendingSince.current === null || Date.now() - pendingSince.current >= STUCK_MS) reload()
+    if (loggedOut.current) return
+    if (pendingSince.current !== null && Date.now() - pendingSince.current < STUCK_MS) return
+    byItself.current = true
+    reload()
   }, [reload])
 
   const recheck = useCallback(() => {

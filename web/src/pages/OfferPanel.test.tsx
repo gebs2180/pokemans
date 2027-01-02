@@ -938,6 +938,60 @@ describe('MarketPage', () => {
     expect(await screen.findByText(/2 Oak Ave, Springfield/)).toBeInTheDocument()
   })
 
+  it("keeps saying a card may have been bought after another one is", async () => {
+    const user = userEvent.setup()
+    const other = { ...item, listingId: 'l2', card: { ...item.card, name: 'Mew' } }
+    let items = [item, other]
+    let down = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (init?.method === 'POST' && url.includes('/l1/')) {
+          down = true // the server recorded it, and the answer and the refresh after it are lost
+          return Promise.reject(new TypeError('Failed to fetch'))
+        }
+        if (init?.method === 'POST') {
+          items = []
+          return Promise.resolve(respond(200, { deals: [], labelPending: null }))
+        }
+        if (url.endsWith('/ship-address')) return Promise.resolve(respond(200, address))
+        if (url.endsWith('/postage')) return Promise.resolve(respond(200, estimate))
+        return down ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve(respond(200, items))
+      }),
+    )
+    renderMarket()
+
+    await user.click((await screen.findAllByRole('button', { name: 'Buy' }))[0])
+    await user.click(screen.getByRole('button', { name: 'Confirm: buy for $419.98' }))
+    await user.click((await screen.findAllByRole('button', { name: 'Buy' }))[1])
+    down = false
+    await user.click(screen.getByRole('button', { name: 'Confirm: buy for $419.98' }))
+    expect(await screen.findByText(/You bought Mew/)).toBeInTheDocument()
+    const doubt = await screen.findByText(/We can't tell if you bought Umbreon VMAX/)
+    // Focus stays with what they just did.
+    expect(doubt).not.toHaveFocus()
+    expect(screen.getByText(/You bought Mew/).parentElement).toHaveFocus()
+  })
+
+  it('settles a doubt when a second try gets a clear answer', async () => {
+    const user = userEvent.setup()
+    const items = [item]
+    let tries = 0
+    stubMarket(items, () => {
+      if (++tries === 1) return respond(503, { detail: 'No answer' })
+      items.length = 0
+      return respond(409, { detail: 'Another buyer took this card first.' })
+    })
+    renderMarket()
+
+    for (let i = 0; i < 2; i++) {
+      await user.click(await screen.findByRole('button', { name: 'Buy' }))
+      await user.click(screen.getByRole('button', { name: 'Confirm: buy for $419.98' }))
+    }
+    expect(await screen.findByText(/You didn't buy Umbreon VMAX: Another buyer took this card first/)).toHaveFocus()
+    expect(screen.queryByText(/We can't tell/)).not.toBeInTheDocument()
+  })
+
   it('asks for the shipping address before showing anything for sale', async () => {
     stubMarket([item], () => respond(500, {}), { shipTo: null })
     renderMarket()

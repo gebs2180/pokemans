@@ -105,6 +105,15 @@ describe('useApi', () => {
     expect(auth0.loginWithRedirect).toHaveBeenCalledTimes(3)
   })
 
+  it('goes to login again when the way there was stopped', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', async () => respond(401))
+    await expect(api()('GET', '/api/me')).rejects.toThrow('Redirecting')
+    vi.advanceTimersByTime(15_000)
+    await expect(api()('GET', '/api/me')).rejects.toThrow('Redirecting')
+    expect(auth0.loginWithRedirect).toHaveBeenCalledTimes(2)
+  })
+
   it('gives an unexpected server error a number and somewhere to write, not "wait a minute"', async () => {
     vi.stubGlobal('fetch', async () => respond(500, { status: 500, path: '/api/me' }))
     await expect(api()('GET', '/api/me')).rejects.toThrow(/^That didn't work \(error 500\)\. .* write to .*@/)
