@@ -77,10 +77,11 @@ public class Buying {
     private final Consents consents;
     private final SellerSignup sellers;
     private final ApplicationEventPublisher events;
+    private final AccountLock accounts;
 
     Buying(BuyerApplicationRepository applications, BuyerDecisionRepository decisions, MembershipRepository memberships,
            OrgRepository orgs, AppUserRepository users, CurrentUser currentUser, Consents consents,
-           SellerSignup sellers, ApplicationEventPublisher events) {
+           SellerSignup sellers, ApplicationEventPublisher events, AccountLock accounts) {
         this.applications = applications;
         this.decisions = decisions;
         this.memberships = memberships;
@@ -90,6 +91,7 @@ public class Buying {
         this.consents = consents;
         this.sellers = sellers;
         this.events = events;
+        this.accounts = accounts;
     }
 
     /** Where the current person stands: their best-placed buyer org, approved before waiting before declined. */
@@ -169,6 +171,7 @@ public class Buying {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The terms have changed; reload and read them again");
         }
         UUID userId = currentUser.id();
+        accounts.lock(userId);
         if (memberships.findByUserId(userId).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Buying starts from an account you already use here.");
         }
