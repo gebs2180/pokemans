@@ -1,5 +1,6 @@
 import { useAuth0 } from '@auth0/auth0-react'
 import { useCallback } from 'react'
+import { CONTACT } from './contact'
 
 export type OrgType = 'PARTNER' | 'COLLECTOR' | 'CONTRIBUTOR' | 'BUYER'
 
@@ -235,6 +236,19 @@ export function apiPath(strings: TemplateStringsArray, ...values: (string | numb
 /** Auth0 errors that mean the session is gone and only a new login helps. */
 const LOGIN_ERRORS = new Set(['login_required', 'missing_refresh_token', 'invalid_grant', 'consent_required'])
 
+/** The redirect to log in this page is leaving by, and when it began. A new page load, as after logging in, has none. */
+let leaving: Promise<void> | null = null
+let leavingAt = 0
+// Back from the login page to this one as it was left: it isn't leaving any more.
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted) leaving = null
+})
+/** For tests, which share one page load. */
+export function newPageLoad() {
+  leaving = null
+  leavingAt = 0
+}
+
 /** Fetch wrapper that adds the access token and turns problem-detail responses into ApiError; a lost session goes back to login. */
 export function useApi() {
   const { getAccessTokenSilently, loginWithRedirect } = useAuth0()
@@ -244,24 +258,40 @@ export function useApi() {
       const relogin = async () => {
         // A backend that rejects every token (no issuer configured, wrong audience) would loop through
         // login forever: redirect at most once a minute, otherwise just report the 401.
+        // The requests a page makes together all end up here when its session has ended: one redirect is enough.
+        if (leaving) return leaving
         const key = 'pokemans.reloginAt'
         let last = 0
         try {
           last = Number(sessionStorage.getItem(key) ?? 0)
-          sessionStorage.setItem(key, String(Date.now()))
         } catch {
           // storage blocked: redirect anyway
         }
-        if (Date.now() - last < 60_000) {
-          throw new ApiError(401, 'Not signed in: the API rejected your login. Check the API issuer and audience settings.')
+        // A redirect this page began that hasn't left it isn't a login that was turned down.
+        if (last !== leavingAt && Date.now() - last < 60_000) {
+          // For whoever runs it: the API's issuer or audience setting doesn't match the login's (docs/auth.md).
+          console.error('The API rejected a new login: check its issuer and audience settings.')
+          throw new ApiError(401, SIGN_IN_FAILED)
         }
-        await loginWithRedirect({ appState: { returnTo: window.location.pathname + window.location.search } })
+        leavingAt = Date.now()
+        try {
+          sessionStorage.setItem(key, String(leavingAt))
+        } catch {
+          // storage blocked: redirect anyway
+        }
+        leaving = loginWithRedirect({ appState: { returnTo: window.location.pathname + window.location.search } })
+        await leaving.catch((e: unknown) => {
+          leaving = null
+          throw e
+        })
       }
       const token = await getAccessTokenSilently().catch(async (e: unknown) => {
         if (LOGIN_ERRORS.has((e as { error?: string }).error ?? '')) {
           await relogin()
           throw new ApiError(401, 'Your session has ended. Redirecting to log in…')
         }
+        // Renewing the login is a request like any other: on a bad connection it fails with the browser's own words.
+        if (e instanceof TypeError || (e instanceof Error && /^timeout/i.test(e.message))) throw new Error(UNREACHABLE, { cause: e })
         throw e
       })
       const response = await reach(
@@ -286,7 +316,9 @@ export function useApi() {
             ? "You don't have access to this page."
             : response.status === 404
               ? "We couldn't find that."
-              : `${method} ${path} failed: ${response.status}`
+              : [502, 503, 504].includes(response.status)
+                ? SERVER_DOWN
+                : `That didn't work (error ${response.status}). Try again, or write to ${CONTACT} if it keeps happening.`
         let code: string | undefined
         try {
           const problem = await response.json()
@@ -305,6 +337,9 @@ export function useApi() {
 }
 
 export const UNREACHABLE = "Couldn't reach Rawmark. Check your connection and try again."
+/** No answer we wrote: the server is restarting for an update, or down. */
+export const SERVER_DOWN = "Rawmark isn't answering right now. Wait a minute, then try again."
+export const SIGN_IN_FAILED = `We couldn't sign you in. Log out at the top of the page, then log in again. If it keeps happening, write to ${CONTACT}.`
 export const UPLOAD_FAILED = "The photo didn't upload. Check your connection and try again."
 
 /**

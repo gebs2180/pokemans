@@ -176,8 +176,13 @@ describe('OfferPanel', () => {
     stubApi([{ offer: offer(), listing: null }], address)
     render(<OfferPanel orgId="org1" cardId="card1" />)
 
-    await user.click(await screen.findByRole('button', { name: 'Change' }))
+    await user.click(await screen.findByRole('button', { name: 'Sell for $419.98' }))
+    await user.click(screen.getByRole('button', { name: 'Change' }))
     expect(screen.getByText('Where will you ship from?')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    // The address is part of what was being confirmed, so selling starts again from it.
+    expect(screen.queryByRole('button', { name: /^Confirm: post/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Change' }))
     expect(screen.getByLabelText('ZIP code')).toHaveAttribute('inputmode', 'numeric')
     expect(screen.getByLabelText('ZIP code')).toHaveAttribute('autocomplete', 'postal-code')
     expect(screen.getByLabelText('State')).toHaveAttribute('placeholder', 'State, e.g. IL')

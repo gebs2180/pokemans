@@ -23,8 +23,9 @@ function TheTest() {
         </li>
         <li>Offers can be wrong, and the app can stop working or be paused.</li>
         <li>
-          <strong>We email about sales, not about everything.</strong> You get an email when a buyer takes your card, when it arrives and when
-          you're paid, but not when a card's condition or offer is ready. Your home page lists what needs you, so check it.
+          <strong>We email you as things happen.</strong> If you sell: when a card's offer is ready (once per card), when a buyer takes it,
+          when it arrives or comes back, and when the buyer says they've paid. If you buy: when a payment is due. We don't email about
+          everything, such as a photo to retake, so check your home page for what needs you.
         </li>
         <li>During the test, don't buy from or sell to someone you met here outside the app.</li>
         <li>
