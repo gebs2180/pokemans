@@ -48,6 +48,14 @@ describe('compsFromCsv', () => {
 
   it('refuses a sale dated in the future, and a file without the needed columns', () => {
     expect(compsFromCsv('grader,grade,price,sold_on\nPSA,9,10,2030-01-01\n', null, '2026-10-21')[0].skipped).toBe('sold date in the future')
+    // Written the European way, dropping the comma would save $1,250 for a $12.50 sale.
+    const priced = (price: string) => compsFromCsv(`grader,grade,price,sold_on\nPSA,9,"${price}",2026-10-01\n`, null, '2026-10-21')[0]
+    expect(priced('12,50').skipped).toBe('the price is not an amount like 1,234.50')
+    expect(priced('1.234,50').skipped).toBe('the price is not an amount like 1,234.50')
+    expect(priced('$1,234.5').comp?.price).toBe(1234.5)
+    expect(['12.5000', '129.995', '.99'].map((p) => priced(p).comp?.price)).toEqual([12.5, 130, 0.99])
+    expect(priced('').skipped).toBe('no price')
+    expect(priced('0').skipped).toBe('no price')
     expect(compsFromCsv('card,price\nx,1\n', null, '2026-10-21')[0].skipped).toBe('The header has no grader, grade, sold_on column.')
   })
 })

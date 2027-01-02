@@ -13,6 +13,11 @@ describe('parseMoney', () => {
     expect(parseMoney('12.345')).toBeNaN()
     expect(parseMoney('1e3')).toBeNaN()
     expect(parseMoney('')).toBeNaN()
+    expect(parseMoney('$ 1,234,567.89')).toBe(1234567.89)
+  })
+
+  it('refuses commas that are not thousands, rather than reading another amount', () => {
+    for (const slip of ['1,2,3', '12,50', '1.234,50', '1234,567', ',123', '1,234,', '1 234', '12$']) expect(parseMoney(slip), slip).toBeNaN()
   })
 })
 
