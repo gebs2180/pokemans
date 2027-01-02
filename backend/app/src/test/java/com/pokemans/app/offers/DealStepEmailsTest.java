@@ -253,6 +253,23 @@ class DealStepEmailsTest {
         assertThat(emails("PAYMENT_DUE")).hasSize(1);
     }
 
+    /** Only the seller can say the money came, so the email doesn't, and it stops once they have. */
+    @Test
+    void theBuyersWordIsntAnnouncedAsPaid() throws Exception {
+        take();
+        seller("/shipped");
+        buyer("/received", "{}");
+        buyer("/paid", "{\"pricePaid\":1,\"note\":\"as agreed\"}");
+
+        Map<String, Object> paid = email("BUYER_PAID");
+        assertThat((String) paid.get("subject")).startsWith("Buyer says they paid you: Emailed Card");
+        assertThat(text(paid)).contains("The buyer says they paid you $1.00", "Once the money is in your account, confirm it");
+        assertThat(paid.get("status")).isEqualTo("PENDING");
+
+        seller("/payment-confirmed");
+        assertThat(email("BUYER_PAID").get("status")).isEqualTo("CANCELLED");
+    }
+
     @Test
     void aReturnTellsTheSellerWhy() throws Exception {
         take();

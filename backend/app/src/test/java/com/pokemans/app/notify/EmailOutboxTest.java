@@ -249,8 +249,10 @@ class EmailOutboxTest {
         assertThat(sentLate(arrived, Template.DEAL_RESOLVED, "What we decided: pay by Friday")).isEqualTo("CANCELLED");
         assertThat(sentLate(arrived, Template.DEAL_RESOLVED, "What we decided: pay by Monday, or send it back")).isEqualTo("CANCELLED");
         assertThat(sentLate(arrived, Template.DEAL_RESOLVED, "What we decided: pay by Monday")).isEqualTo("SENT");
+        assertThat(sentLate(arrived, Template.BUYER_PAID, "Hello")).isEqualTo("SENT");
         api.postJson("/api/orgs/" + arrived.seller().orgId() + "/listings/" + arrived.card().listingId() + "/payment-confirmed", "",
                 arrived.seller().who()).andExpect(status().isOk());
+        assertThat(sentLate(arrived, Template.BUYER_PAID, "Hello")).isEqualTo("CANCELLED");
         assertThat(sentLate(arrived, Template.DEAL_RESOLVED, "What we decided: pay by Monday")).isEqualTo("CANCELLED");
         assertThat(sentLate(cancelled, Template.CARD_SHIPPED, "Hello")).isEqualTo("CANCELLED");
         assertThat(sentLate(cancelled, Template.DEAL_RESOLVED, "What we decided: null")).isEqualTo("CANCELLED");
