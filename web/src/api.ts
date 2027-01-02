@@ -1056,10 +1056,13 @@ export type ReportView = {
 
 export type DownloadLink = { url: string }
 
-/** A dollar amount as typed, e.g. "1,234.50" or "$1234": NaN unless it is a plain number once "$" and commas are dropped. */
+/**
+ * A dollar amount as typed, e.g. "1,234.50" or "$1234", else NaN. Commas only where thousands go: "1,2,3" is a slip and
+ * "12,50" is 12.50 written the European way, so dropping the commas would record the wrong price.
+ */
 export function parseMoney(text: string): number {
-  const plain = text.replace(/[$,\s]/g, '')
-  return /^\d+(\.\d{1,2})?$/.test(plain) ? Number(plain) : NaN
+  const plain = text.trim().replace(/^\$\s*/, '')
+  return /^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(plain) ? Number(plain.replaceAll(',', '')) : NaN
 }
 
 export { money, percent } from './format'

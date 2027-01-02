@@ -1,4 +1,4 @@
-import type { CompRequest, GradingCompany, ListingType } from './api'
+import { parseMoney, type CompRequest, type GradingCompany, type ListingType } from './api'
 
 const COMPANIES: GradingCompany[] = ['PSA', 'CGC', 'BGS', 'SGC', 'TAG', 'ACE']
 const LISTING_TYPES: ListingType[] = ['AUCTION', 'FIXED_PRICE', 'BEST_OFFER_ACCEPTED', 'PRIVATE_SALE', 'UNKNOWN']
@@ -50,6 +50,12 @@ function numberKey(n: string) {
   return n.split('/')[0].trim().replace(/^0+(?=.)/, '').toLowerCase()
 }
 
+/** {@link parseMoney}, plus what a database or spreadsheet exports: any number of decimals, or none before the point, to the cent. */
+function exportedMoney(text: string) {
+  const plain = text.match(/^\$?\s*(\d*\.\d+)$/)
+  return plain ? Math.round(Number(plain[1]) * 100) / 100 : parseMoney(text)
+}
+
 /**
  * Comps from a CSV with the columns of comps.csv: card, set, number, grader, grade, price, sold_on,
  * listing_type, marketplace, url. Rows for another card number, without a sold date, or that aren't a
@@ -71,7 +77,7 @@ export function compsFromCsv(text: string, number: string | null, today: string)
     const line = i + 2
     const grader = get(r, 'grader').toUpperCase() as GradingCompany
     const grade = Number(get(r, 'grade'))
-    const price = Number(get(r, 'price').replace(/[$,]/g, ''))
+    const price = exportedMoney(get(r, 'price'))
     const soldOn = get(r, 'sold_on')
     const label = [get(r, 'card'), get(r, 'number'), `${grader} ${get(r, 'grade')}`, get(r, 'price'), soldOn].filter(Boolean).join(' · ')
     const skip = (why: string): CsvRow => ({ line, comp: null, skipped: why, label })
@@ -80,6 +86,7 @@ export function compsFromCsv(text: string, number: string | null, today: string)
     if (soldOn > today) return skip('sold date in the future')
     if (!COMPANIES.includes(grader)) return skip('not a graded sale: enter raw sales by hand, with their condition')
     if (!(grade >= 1 && grade <= 10 && Number.isInteger(grade * 2))) return skip('grade must be 1 to 10, in halves')
+    if (Number.isNaN(price) && get(r, 'price')) return skip('the price is not an amount like 1,234.50')
     if (!(price > 0)) return skip('no price')
     const type = get(r, 'listing_type').toUpperCase() as ListingType
     const url = get(r, 'url')
@@ -91,7 +98,7 @@ export function compsFromCsv(text: string, number: string | null, today: string)
         gradingCompany: grader,
         grade,
         rawCondition: null,
-        price: Math.round(price * 100) / 100,
+        price,
         soldOn,
         listingType: LISTING_TYPES.includes(type) ? type : 'UNKNOWN',
         marketplace: get(r, 'marketplace') || 'Unknown',
