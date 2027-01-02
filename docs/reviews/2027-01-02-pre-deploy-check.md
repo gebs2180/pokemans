@@ -2,7 +2,7 @@
 
 **Verdict: GO, after you check the server's disk by hand**
 
-**Commit checked:** `fdd105fe6e4ad23482717546c59340e9085a9766`, main after #265. It includes everything merged tonight, from #206 on. By the notes I was given, nothing from #201 onward is live yet; step 1 of the checklist confirms that.
+**Commit to deploy:** `e2585b7448658f1b64ed1c9c2e1ad829d550b2d1`, main after #271. **Fallback:** `fdd105fe6e4ad23482717546c59340e9085a9766`, main after #265, which passed the same checks. Everything merged tonight is in the first one, from #206 on. By the notes I was given, nothing from #201 onward is live yet; step 1 of the checklist confirms that.
 
 Why:
 
@@ -17,9 +17,9 @@ What could still go wrong is mostly what can't be tested here: a real label, a r
 
 | What | Passed | Failed | Not run |
 |---|---|---|---|
-| Backend | 673 | 0 | 7 |
+| Backend | 674 | 0 | 7 |
 | Valuation core | 194 | 0 | 0 |
-| Web | 452 | 0 | 0 |
+| Web | 453 | 0 | 0 |
 | Grading and PokeTrace scripts | 36 | 0 | 0 |
 | Full browser flow, phone and desktop | 8 | 0 | 0 |
 | Web types, lint, API types up to date, Caddy answers | all pass | | |
@@ -27,7 +27,14 @@ What could still go wrong is mostly what can't be tested here: a real label, a r
 
 The 7 not run need live services or real card photos: the live CardGrade and EasyPost checks, four real-photo measurements, and the offer sanity report. They never run in GitHub's checks either.
 
-I ran everything again on this exact commit after the last merge. The walk-through began on an earlier commit (#255). On this one I checked by hand what changed since: Home's posted and paid prices, all five payment states, and the new chips. I checked the cancelled-sale notice on #263, and that code hasn't changed since.
+The walk-through began on an earlier commit (#255). On `fdd105f` I ran everything again and checked by hand what had changed: Home's posted and paid prices, all five payment states, and the new chips. I checked the cancelled-sale notice on #263, and that code hasn't changed since.
+
+**Since `fdd105f`** (#267 to #271), I ran everything again on `e2585b7` and checked these by hand:
+
+- **"How we priced it" on a phone (#268):** every figure, label and row is the same as on `fdd105f`, for seller and buyer. Nothing is cut off at 375 or 320 px.
+- **"Postage to bill" on a phone (#271):** amounts stay whole, and a cancelled deal's label isn't billed.
+- **Voided offers (#270):** one that lapsed by itself names nobody. One the admin voided still names the admin.
+- **The email when a buyer records paying (#267):** its subject is now "Buyer says they paid you: …". The backend tests cover withdrawing it if the seller confirms, or the deal is cancelled, first.
 
 No browser test was loosened tonight.
 
@@ -50,12 +57,12 @@ No browser test was loosened tonight.
    *Steps:* post a card, import much lower sales for it as admin and refresh prices, then try to buy it. *Needs Zach:* should we email them?
 2. **A seller who got a different amount from the one the buyer recorded can't say so.** The choices are "I got paid" or "I haven't been paid", and neither is true. *Steps:* have the buyer record $70 on a $75.97 card with a note, then open the card as the seller. *Needs Zach.*
 3. **A buyer sending a card back isn't told where to send it.** The app says to send it back tracked, but the seller's address is only on the parcel it came in. *Steps:* record "Sending it back" on a deal. *Needs Zach:* the address is hidden on purpose.
-4. **The email when a buyer records paying has the subject "Paid: <card>".** Only its text says it's the buyer's word.
+4. Fixed in #267: the email when a buyer records paying had the subject "Paid: <card>".
 5. **The price breakdown doesn't mention the cap on PSA 10s.** It says a PSA 10 is worth its sale price less costs. With the cap, a $9,000 PSA 10 counted as $3,550, and a seller who does the sum won't get there. Showing the cap is Zach's call.
 
 **Easy to misread**
 
-6. **The "How we priced it" table is cut off on a phone.** At 375 px the last column loses its cents, so "$1,663.51" reads "$1,663.", and nothing shows that it scrolls. *Steps:* open any four-figure offer on a phone and tap "How we priced it".
+6. Fixed in #268: "How we priced it" lost the cents of its last column on a phone.
 7. **A pay-by date can differ by a day between the email and the app.** Emails use UTC and say so; the app uses the phone's time zone. It happens when a US buyer records an arrival in the evening.
 8. **The terms and the app disagree on names.** The buyer terms say each side sees the other's name after a sale. The sign-up form and How it works say a seller only ever sees "a buyer", which is what happens.
 9. **Before the seller says which card it is, the chip says "Waiting for us to identify it".** It's the seller's turn.
@@ -63,8 +70,8 @@ No browser test was loosened tonight.
 
 **Admin pages**
 
-11. "Offers and deals" says "Deal cancelled by <buyer>" when the admin cancelled it, and names the buyer as the one who voided an offer when the price check did.
-12. "Postage to bill" can't be read on a phone: amounts break one digit to a line. It's fine on a computer.
+11. "Offers and deals" says "Deal cancelled by <buyer>" when the admin cancelled it. The line below it names the admin. (Fixed in #270: an offer that lapsed named the buyer as the one who voided it.)
+12. Fixed in #271: "Postage to bill" couldn't be read on a phone.
 
 **Small**
 
@@ -118,9 +125,9 @@ Read, not run. `deploy.sh`, the Caddyfile, the restore steps, the disk warning a
    ssh deploy@beta.rawmark.app
    ```
    ```bash
-   nohup bash ~/pokemans/deploy/deploy.sh fdd105fe6e4ad23482717546c59340e9085a9766 > ~/deploy.log 2>&1 & tail -f ~/deploy.log
+   nohup bash ~/pokemans/deploy/deploy.sh e2585b7448658f1b64ed1c9c2e1ad829d550b2d1 > ~/deploy.log 2>&1 & tail -f ~/deploy.log
    ```
-   Its images are already built. It's done when it prints "Deployed …" with the previous commit; keep that for a rollback. Nothing has to change in `.env` (`DISK_HEALTHCHECK_URL` is a new, optional line).
+   Its images are already built. If something in it turns out wrong, deploy `fdd105fe6e4ad23482717546c59340e9085a9766` the same way. It's done when it prints "Deployed …" with the previous commit; keep that for a rollback. Nothing has to change in `.env` (`DISK_HEALTHCHECK_URL` is a new, optional line).
 5. **Run step 1's check again.** Health should be 200 and backend errors 0.
 6. **On your phone:**
    - Open the app, close it, and open it again. The first opening may still show the old version.
