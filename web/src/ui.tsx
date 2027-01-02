@@ -1,6 +1,6 @@
 import { Component, useId, type ErrorInfo, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { STAGE_LABEL, type CardStage } from './api'
+import { STAGE_LABEL, type CardStage, type CardStatus } from './api'
 
 /** The colour a chip, alert or message takes. Each maps to a token pair in index.css. */
 export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
@@ -29,8 +29,18 @@ const STAGE_TONE: Record<CardStage, Tone> = {
 }
 
 /** Where a seller's card is on the way to a sale. */
-export function StageChip({ stage }: { stage: CardStage }) {
-  return <Chip tone={STAGE_TONE[stage]}>{STAGE_LABEL[stage]}</Chip>
+export function StageChip({ status }: { status: Pick<CardStatus, 'stage' | 'payment' | 'sale'> }) {
+  if (status.stage === 'PAID' && !status.sale?.paidOn) return <UnsettledChip payment={status.payment} />
+  return <Chip tone={STAGE_TONE[status.stage]}>{STAGE_LABEL[status.stage]}</Chip>
+}
+
+/** The green "Paid" is only for money the seller confirmed, at an amount nobody questions. */
+function UnsettledChip({ payment }: { payment: CardStatus['payment'] }) {
+  if (payment === 'CONFIRMED') return <Chip>You confirmed payment</Chip>
+  if (payment === 'WITH_US') return <Chip>With us</Chip>
+  if (payment === 'BUYER_SAYS_PAID') return <Chip tone="warning">Buyer says they paid</Chip>
+  // A server that doesn't say: only what's true of every one of them.
+  return <Chip>Sold</Chip>
 }
 
 /** A page or panel still loading. Not a live region: pages already announce what they load. */
