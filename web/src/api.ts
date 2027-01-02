@@ -108,6 +108,8 @@ export type CardView = {
   captureComplete: boolean
   missingSides: Side[]
   photos: PhotoView[]
+  /** A short-lived link to the front photo that stands for it, in lists too; null while none has passed. */
+  frontUrl: string | null
   /** Why the photos can't change any more (posted or sold), or null. */
   photosFrozen: string | null
 }
@@ -199,6 +201,8 @@ export type NeedsYouItem = {
   need: 'LABEL_READY' | 'PAYMENT_DUE' | 'PAYMENT_CHECK' | 'CARD_RETURNING' | 'OFFER_EXPIRING' | 'OFFER_READY' | 'GET_OFFER' | 'RETAKE' | 'CONFIRM_CARD' | 'CHECKING'
   due: string | null
   sides: Side[]
+  /** A short-lived link to its front photo. Null while none has passed, and for cards we're only checking. */
+  frontUrl: string | null
 }
 
 /** Deals the admin should look at. */

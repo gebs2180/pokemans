@@ -155,9 +155,22 @@ async function sellACard(browser: Browser, testInfo: TestInfo, admin: Page, card
   await expect(collector.getByRole('heading', { level: 1, name: 'Your cards' })).toBeVisible()
   await expect(collector.getByRole('heading', { name: 'Needs you' })).toHaveCount(0)
 
+  // The tabs lead to the account, which says whose it is, and back.
+  const tabs = collector.getByRole('navigation', { name: 'Main' })
+  await tabs.getByRole('link', { name: 'Account' }).click()
+  await expect(collector.getByText(`Signed in as collector-${tag}@e2e.test`)).toBeVisible()
+  await expectNoSideScroll(collector)
+  await tabs.getByRole('link', { name: 'Cards' }).click()
+  await expect(collector.getByRole('heading', { level: 1, name: 'Your cards' })).toBeVisible()
+
   // 5. The buyer joins, accepts the buyer terms, sets where cards ship to and buys the listing; the fake provider sells the label.
   const buyer = await signIn(browser, testInfo, `buyer-${tag}@e2e.test`, buyerInvite)
   await buyer.getByRole('button', { name: /accept invite/i }).click()
+  // The Market tab is no way round the terms. (On a phone they hide the tabs, so this goes by the account page.)
+  await expect(buyer.getByRole('heading', { level: 1, name: 'How it works' })).toBeVisible()
+  await buyer.goto('/account')
+  await buyer.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Market' }).click()
+  await expect(buyer.getByRole('button', { name: /continue to the terms/i })).toBeVisible()
   await buyer.getByRole('button', { name: /continue to the terms/i }).click()
   await buyer.getByRole('button', { name: /i agree/i }).click()
   // The market asks where cards ship to before it shows anything to buy (UX review finding 8).
@@ -194,6 +207,10 @@ async function sellACard(browser: Browser, testInfo: TestInfo, admin: Page, card
   const needs = collector.getByRole('region', { name: 'Needs you' })
   await expect(needs.getByRole('link', { name: label })).toBeVisible()
   await expect(needs.getByText(/^Ship by /)).toBeVisible()
+  // Home opens on the card itself, its photo loaded.
+  const photo = needs.getByTestId('card-hero').locator('img')
+  await expect(photo).toBeVisible()
+  await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
   await expectNoSideScroll(collector)
   await needs.getByRole('link', { name: label }).click()
   await expect(collector.getByRole('heading', { level: 1, name: label })).toBeFocused()

@@ -12,6 +12,7 @@ import { DealsPage, MarketPage } from './pages/MarketPage'
 import { OrgPage } from './pages/OrgPage'
 import { TermsPage } from './pages/TermsPage'
 import { Loading, NotFound, RouteErrorBoundary } from './ui'
+import { Tabs } from './Tabs'
 import { useRouteFocus } from './useRouteFocus'
 import { COLLATERAL } from './flags'
 
@@ -44,6 +45,7 @@ function App() {
         <Link to="/" className="brand">
           Rawmark
         </Link>
+        {isAuthenticated && <Tabs />}
         <Link to="/how-it-works" className="nav-link">
           How it works
         </Link>

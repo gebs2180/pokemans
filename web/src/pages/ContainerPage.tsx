@@ -1,6 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { apiPath, deadlineText, useApi, type CardStatus, type CardView, type ContainerDetail, type Me, type ReportView } from '../api'
+import { CardPicture } from '../CardPicture'
+import { safeHref } from '../safeHref'
 import { Chip, EmptyState, Field, LoadError, Loading, NotFound, PageError, StageChip } from '../ui'
 import { useFormError } from '../useFormError'
 import { useLoad } from '../useLoad'
@@ -45,6 +47,8 @@ export function ContainerView({
   const { data, error } = useLoad(
     () => api<ContainerDetail>('GET', apiPath`/api/orgs/${orgId}/${kind}/${containerId}`),
     [api, orgId, kind, containerId],
+    // Its photo links stop working after a while.
+    { keepFresh: true },
   )
   // Where each card is on the way to a sale; collections only (batches are for partners, who don't sell).
   const { data: statuses, error: statusError, refreshError: statusRefreshError, reload: reloadStatuses } = useLoad(
@@ -93,6 +97,55 @@ export function ContainerView({
   if (!data) return <Loading />
 
   const complete = data.cards.filter((c) => c.captureComplete).length
+  // With photos to show, the cards are a shelf of pictures, and adding one is the first place on it.
+  const pictured = !lots && data.cards.some((c) => safeHref(c.frontUrl))
+  const addForm = (
+    <form onSubmit={addCard} className={pictured ? 'form add-card' : 'panel form'} aria-describedby={formError.describedBy}>
+      {lot ? (
+        <Field label="Lot description" hint="What the lot holds.">
+          {(control) => (
+            <input
+              {...control}
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              placeholder="e.g. 40 Base Set commons"
+              required
+              maxLength={300}
+            />
+          )}
+        </Field>
+      ) : (
+        <p className="muted">
+          Add a card, then take its front and back: we'll work out which card it is from the photos. One card at a time, worth{' '}
+          {dollars(policy.minFmv)} or more.
+        </p>
+      )}
+      {lots && (
+        <div className="row">
+          <label className="check">
+            <input type="checkbox" checked={lot} onChange={(e) => setLot(e.target.checked)} /> Lot of cheaper cards
+          </label>
+          {lot && (
+            <input
+              type="number"
+              min={1}
+              value={quantity}
+              onChange={(e) => setQuantity(Number(e.target.value))}
+              className="narrow"
+              aria-label="Number of cards in the lot"
+            />
+          )}
+        </div>
+      )}
+      {lot && <p className="muted small">Lots are kept with their photos, but don't get offers: add cards worth {dollars(policy.minFmv)} or more one by one.</p>}
+      <div className="actions">
+        <button type="submit" disabled={adding} aria-busy={adding}>
+          Add card
+        </button>
+      </div>
+      {formError.message}
+    </form>
+  )
   return (
     <>
       {title == null && (
@@ -108,60 +161,18 @@ export function ContainerView({
         </p>
       )}
 
-      <form onSubmit={addCard} className="panel form" aria-describedby={formError.describedBy}>
-        {lot ? (
-          <Field label="Lot description" hint="What the lot holds.">
-            {(control) => (
-              <input
-                {...control}
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                placeholder="e.g. 40 Base Set commons"
-                required
-                maxLength={300}
-              />
-            )}
-          </Field>
-        ) : (
-          <p className="muted">
-            Add a card, then take its front and back: we'll work out which card it is from the photos. One card at a time, worth{' '}
-            {dollars(policy.minFmv)} or more.
-          </p>
-        )}
-        {lots && (
-          <div className="row">
-            <label className="check">
-              <input type="checkbox" checked={lot} onChange={(e) => setLot(e.target.checked)} /> Lot of cheaper cards
-            </label>
-            {lot && (
-              <input
-                type="number"
-                min={1}
-                value={quantity}
-                onChange={(e) => setQuantity(Number(e.target.value))}
-                className="narrow"
-                aria-label="Number of cards in the lot"
-              />
-            )}
-          </div>
-        )}
-        {lot && <p className="muted small">Lots are kept with their photos, but don't get offers: add cards worth {dollars(policy.minFmv)} or more one by one.</p>}
-        <div className="actions">
-          <button type="submit" disabled={adding} aria-busy={adding}>
-            Add card
-          </button>
-        </div>
-        {formError.message}
-      </form>
+      {!pictured && addForm}
 
       <LoadError what="We couldn't load where each card is" message={statusError ?? statusRefreshError} onRetry={reloadStatuses} />
       {data.cards.length === 0 && <EmptyState title="No cards yet.">Add the first one above, then photograph it.</EmptyState>}
-      <ul className="tile-list">
+      <ul className={pictured ? 'shelf' : 'tile-list'}>
+        {pictured && <li>{addForm}</li>}
         {data.cards.map((card) => {
           const status = statuses?.find((s) => s.cardId === card.id)
           const deadline = status && deadlineText(status)
           return (
             <li key={card.id} className="tile">
+              {pictured && <CardPicture src={safeHref(card.frontUrl)} />}
               <div className="tile-head">
                 <Link to={`/orgs/${orgId}/cards/${card.id}`}>{card.label}</Link>
                 {!card.captureComplete ? (

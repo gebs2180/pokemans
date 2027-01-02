@@ -1,5 +1,8 @@
 import { Link } from 'react-router'
 import { apiPath, shortDate, SIDE_LABEL, useApi, type Membership, type NeedsYouItem } from '../api'
+import { CardHero, CardLight } from '../CardHero'
+import { isHolo } from '../cardPick'
+import { safeHref } from '../safeHref'
 import { Chip, LoadError, RefreshError, type Tone } from '../ui'
 import { useLoad } from '../useLoad'
 
@@ -60,17 +63,22 @@ export function NeedsYou({ orgs }: { orgs: Membership[] }) {
   if (!data || data.length === 0) return stale
   const waiting = data.filter((item) => item.need !== 'CHECKING')
   const checking = data.length - waiting.length
+  // The soonest one leads the page as its card, when there's a photo to show.
+  const lead = waiting[0]
+  const leadPhoto = safeHref(lead?.frontUrl)
 
   return (
     <section aria-label="Needs you">
       <h2>Needs you</h2>
+      {leadPhoto && <CardLight src={leadPhoto} />}
       {stale}
       {waiting.length === 0 && <p className="muted">Nothing needs you right now.</p>}
       <ul className="tile-list">
         {waiting.map((item) => {
           const { chip, tone, detail } = describe(item)
           return (
-            <li key={item.cardId} className="tile">
+            <li key={item.cardId} className={item === lead && leadPhoto ? 'tile need-lead' : 'tile'}>
+              {item === lead && leadPhoto && <CardHero src={leadPhoto} foil={isHolo(item.label)} />}
               <div className="tile-head">
                 <Link to={`/orgs/${item.orgId}/cards/${item.cardId}`}>{item.label}</Link>
                 <Chip tone={tone}>{chip}</Chip>

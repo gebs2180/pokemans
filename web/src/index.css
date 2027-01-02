@@ -2004,6 +2004,196 @@ h1[tabindex='-1']:focus {
   opacity: 1;
 }
 
+/* ---------- Home ---------- */
+
+/* The card that needs its seller first: the page opens on it. The whole of it is the link. */
+.tile.need-lead {
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) 0 var(--space-5);
+  background: none;
+  box-shadow: none;
+  text-align: center;
+}
+
+.need-lead .card-hero {
+  margin-bottom: var(--space-4);
+  /* A tap on it is a tap on the tile, which opens the card. */
+  pointer-events: none;
+}
+
+.need-lead .tile-head {
+  justify-content: center;
+}
+
+.need-lead .tile-head a {
+  flex-basis: 100%;
+  font-size: var(--text-2xl);
+  font-weight: var(--font-weight-display);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-display);
+}
+
+.shelf {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-5) var(--space-4);
+  margin: var(--space-4) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shelf .tile {
+  align-content: start;
+  gap: var(--space-2);
+  padding: 0;
+  background: none;
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+}
+
+.shelf .tile-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+/* Long stages, like "Waiting for us to identify it", wrap inside their own column. */
+.shelf .chip {
+  white-space: normal;
+}
+
+.card-picture {
+  display: block;
+  width: 100%;
+  aspect-ratio: 63 / 88;
+  object-fit: cover;
+  border-radius: var(--radius-card);
+  box-shadow: 0 20px 26px -18px rgb(0 0 0 / 0.45);
+}
+
+.card-picture-empty,
+.add-card {
+  background: var(--color-surface-sunken);
+  box-shadow: none;
+}
+
+.add-card {
+  min-height: 100%;
+  margin: 0;
+  padding: var(--space-4);
+  align-content: space-between;
+  border-radius: 1rem;
+  font-size: var(--text-sm);
+}
+
+/* On a wide screen its words sit beside it. */
+@media (min-width: 60rem) {
+  .tile.need-lead {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr auto auto 1fr;
+    justify-items: start;
+    column-gap: 4rem;
+    text-align: left;
+  }
+
+  .need-lead .card-hero {
+    grid-row: 1 / -1;
+    justify-self: end;
+    width: min(100%, 18rem, 46vh);
+    margin: 0;
+  }
+
+  .need-lead .tile-head {
+    grid-area: 2 / 2;
+    justify-content: start;
+  }
+
+  .need-lead .tile-head a {
+    font-size: 3rem;
+  }
+
+  .need-lead > .muted {
+    grid-area: 3 / 2;
+  }
+}
+
+@media (min-width: 40rem) {
+  .shell:has(.shelf) {
+    max-width: 64rem;
+  }
+
+  .shelf {
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: var(--space-6) var(--space-5);
+  }
+}
+
+/* ---------- Tabs ---------- */
+
+/* On a phone: floating at the foot of the screen, with room left under the page for it. */
+.tabbar {
+  position: fixed;
+  z-index: 20;
+  left: 50%;
+  bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+  translate: -50%;
+  display: flex;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--space-3));
+  padding: 5px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-surface-raised) 90%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.7);
+  backdrop-filter: blur(24px) saturate(1.7);
+  box-shadow: var(--shadow-2);
+}
+
+.tabbar a {
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  padding: 0 1.1rem;
+  border-radius: var(--radius-pill);
+  font-weight: 550;
+  color: var(--color-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.tabbar a[aria-current] {
+  background: var(--color-surface-sunken);
+  color: var(--color-text);
+}
+
+@media (max-width: 47.99rem) {
+  .shell:has(.tabbar) {
+    padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
+  }
+
+  /* Terms to accept have their own bar there, and come first. */
+  .shell:has(.gate-bar) .tabbar {
+    display: none;
+  }
+}
+
+@media (min-width: 48rem) {
+  .tabbar {
+    position: static;
+    translate: none;
+    padding: 0;
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+
+  .tabbar a {
+    min-height: var(--tap);
+    font-size: var(--text-sm);
+  }
+}
+
 /* ---------- After the sale ---------- */
 
 /* Who the deal is waiting on. Filled only when it's the reader, so it stands out from the ones that just inform. */
