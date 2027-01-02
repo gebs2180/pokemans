@@ -83,6 +83,14 @@ record PricingProperties(
                      @DefaultValue("30d") String recent,
                      @DefaultValue("2") int pullGapDays,
                      @DefaultValue AutoMap autoMap) {
+
+        /** Never prints the key. */
+        @Override
+        public String toString() {
+            return "PokeTrace[enabled=" + enabled + ", apiKey=" + (apiKey == null || apiKey.isBlank() ? "unset" : "***") + ", baseUrl=" + baseUrl
+                    + ", timeout=" + timeout + ", backfill=" + backfill + ", recent=" + recent + ", pullGapDays=" + pullGapDays
+                    + ", autoMap=" + autoMap + "]";
+        }
     }
 
     /**

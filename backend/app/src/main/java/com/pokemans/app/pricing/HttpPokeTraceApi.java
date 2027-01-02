@@ -45,7 +45,7 @@ class HttpPokeTraceApi implements PokeTraceApi {
         requests.setReadTimeout(config.timeout());
         this.http = RestClient.builder()
                 .baseUrl(config.baseUrl().toString())
-                .defaultHeader("X-API-Key", config.apiKey())
+                .defaultHeader("X-API-Key", config.apiKey().strip())
                 .defaultHeader("Accept", "application/json")
                 .requestFactory(requests)
                 .build();

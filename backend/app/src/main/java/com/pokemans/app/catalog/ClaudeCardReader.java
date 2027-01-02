@@ -75,7 +75,7 @@ class ClaudeCardReader implements CardReader {
         requests.setReadTimeout(config.timeout());
         this.http = RestClient.builder()
                 .baseUrl(config.baseUrl().toString())
-                .defaultHeader("x-api-key", config.apiKey())
+                .defaultHeader("x-api-key", config.apiKey().strip())
                 .defaultHeader("anthropic-version", "2023-06-01")
                 .requestFactory(requests)
                 .build();
