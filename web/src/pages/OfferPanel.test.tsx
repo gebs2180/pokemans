@@ -615,6 +615,31 @@ describe('OfferPanel after the sale', () => {
     expect(screen.queryByRole('button', { name: "Confirm: I haven't been paid" })).not.toBeInTheDocument()
   })
 
+  it('asks the seller about the amount the buyer recorded, not the price', async () => {
+    const user = userEvent.setup()
+    stubApi([sold({ ...arrived, stage: 'PAID', paidAt: '2026-10-25T10:00:00Z', pricePaid: 400, paidNote: 'agreed a discount' })], address)
+    render(<OfferPanel orgId="org1" cardId="card1" />)
+
+    await user.click(await screen.findByRole('button', { name: 'I got paid' }))
+    expect(screen.getByText(/^Confirm you got \$400\.00, not the \$419\.98 it sold for\? This closes the deal/)).toBeInTheDocument()
+    expect(screen.queryByText(/Confirm you got \$419\.98/)).not.toBeInTheDocument()
+  })
+
+  it('asks again when the buyer records another amount while the seller is confirming', async () => {
+    const user = userEvent.setup()
+    const paid = { ...arrived, stage: 'PAID' as const, paidAt: '2026-10-25T10:00:00Z', pricePaid: 400, paidNote: 'agreed a discount' }
+    stubApi([sold(arrived), sold(paid)], address)
+    render(<OfferPanel orgId="org1" cardId="card1" />)
+
+    await user.click(await screen.findByRole('button', { name: 'I got paid' }))
+    expect(screen.getByText(/^Confirm you got \$419\.98\? This closes the deal/)).toBeInTheDocument()
+    await comeBackAfter(11)
+    expect(await screen.findByText(/They recorded paying \$400\.00/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Confirm: I got paid' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'I got paid' }))
+    expect(screen.getByText(/^Confirm you got \$400\.00, not the \$419\.98/)).toBeInTheDocument()
+  })
+
   it('offers a new offer once the card is back, and never the one it sold at', async () => {
     stubApi([sold({ stage: 'BACK', cardBackAt: '2026-10-28T10:00:00Z' }, { status: 'BACK', outcome: { ...returned, returnedReason: 'DOES_NOT_MATCH_PHOTOS' } })], address)
     render(<OfferPanel orgId="org1" cardId="card1" />)

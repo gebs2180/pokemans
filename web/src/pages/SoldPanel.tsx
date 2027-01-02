@@ -42,6 +42,8 @@ export function SoldPanel({
   const policy = usePolicy()
   // Each of these is recorded for good and the other side sees it: each asks once more.
   const [confirming, setConfirming] = useState<'shipped' | 'paid' | 'notPaid' | 'back' | 'disagree' | null>(null)
+  // The amount the seller is being asked to confirm.
+  const [asked, setAsked] = useState('')
   // Each step keeps its own note: a reason for one must never be sent as the other's.
   const [notes, setNotes] = useState({ notPaid: '', disagree: '' })
   // Read when the seller taps, since the clock has no place in a render.
@@ -62,6 +64,10 @@ export function SoldPanel({
     setNotes({ notPaid: '', disagree: '' })
   }
   const amount = price === undefined ? 'the price' : money(price)
+  // What the buyer says they sent, which may not be the full price: the seller must never agree to more than that.
+  const sent = progress?.paidAt && progress.pricePaid != null ? money(progress.pricePaid) : amount
+  // The page refreshes by itself, and the buyer may record another amount meanwhile: that's a new question.
+  if (confirming === 'paid' && asked !== sent) setConfirming(null)
   const tracking = label && (
     <p className="small">
       {label.carrier} {label.service}, insured for {money(label.insuredValue)}
@@ -89,7 +95,7 @@ export function SoldPanel({
 
   const paymentAnswer =
     progress?.confirmedAt ? null : confirming === 'paid' ? (
-      confirmStep(`Confirm you got ${amount}? This closes the deal, and the buyer sees it.`, 'Confirm: I got paid', () => say('payment-confirmed'))
+      confirmStep(`Confirm you got ${sent}${sent === amount ? '' : `, not the ${amount} it sold for`}? This closes the deal, and the buyer sees it.`, 'Confirm: I got paid', () => say('payment-confirmed'))
     ) : confirming === 'notPaid' ? (
       confirmStep(
         beforePayBy && progress?.payBy
@@ -102,7 +108,13 @@ export function SoldPanel({
       )
     ) : (
       <div className="actions">
-        <button onClick={() => setConfirming('paid')} disabled={busy}>
+        <button
+          onClick={() => {
+            setAsked(sent)
+            setConfirming('paid')
+          }}
+          disabled={busy}
+        >
           I got paid
         </button>
         {!progress?.disputedAt && (
