@@ -46,7 +46,7 @@ class EasyPostShippingProvider implements ShippingProvider {
         if (config.apiKey() == null || config.apiKey().isBlank()) {
             throw new IllegalStateException("pokemans.shipping.easypost.api-key must be set when EasyPost is enabled");
         }
-        String auth = Base64.getEncoder().encodeToString((config.apiKey() + ":").getBytes(StandardCharsets.UTF_8));
+        String auth = Base64.getEncoder().encodeToString((config.apiKey().strip() + ":").getBytes(StandardCharsets.UTF_8));
         this.http = builder.baseUrl(config.baseUrl().toString())
                 .defaultHeader("Authorization", "Basic " + auth)
                 .build();

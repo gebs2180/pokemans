@@ -90,7 +90,7 @@ class CardGradePreGradeProvider implements PreGradeProvider {
         this.decodes = decodes;
         this.http = builder
                 .baseUrl(config.baseUrl().toString())
-                .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + config.apiKey())
+                .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + config.apiKey().strip())
                 .build();
         this.gradingCompany = config.gradingCompany();
         this.clock = clock;

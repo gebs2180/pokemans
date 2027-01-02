@@ -32,7 +32,7 @@ import org.springframework.web.client.RestClientResponseException;
 /** The EasyPost adapter against the published shipment and buy response shapes (docs.easypost.com). */
 class EasyPostShippingProviderTest {
 
-    private static final ShippingProperties.EasyPost CONFIG = new ShippingProperties.EasyPost(true, "EZTK_test", URI.create("https://ep.test/v2"),
+    private static final ShippingProperties.EasyPost CONFIG = new ShippingProperties.EasyPost(true, " EZTK_test\r\n", URI.create("https://ep.test/v2"),
             "USPS", Duration.ofSeconds(5), Duration.ofSeconds(5));
     private static final ShippingProvider.Address FROM = new ShippingProvider.Address("Sam", null, "1 Main St", null, "Springfield", "IL",
             "62701", "US", null);

@@ -38,7 +38,7 @@ class ClaudeCardReaderTest {
         server.start();
         try {
             URI base = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
-            ClaudeCardReader reader = new ClaudeCardReader(new CatalogProperties(null, new CatalogProperties.Reader(true, "sk-test",
+            ClaudeCardReader reader = new ClaudeCardReader(new CatalogProperties(null, new CatalogProperties.Reader(true, " sk-test\r\n",
                     "claude-sonnet-5-5", base, Duration.ofSeconds(5), false, Duration.ofSeconds(15), 5), null, null));
 
             CardReader.Reading reading = reader.read(new byte[] {1, 2, 3}, "image/jpeg");
