@@ -232,12 +232,16 @@ class CompIngestionService {
 
     /**
      * Stores one sold sale a reviewer entered by hand or imported from a CSV. The same checks as ingestion apply. A
-     * listing URL entered twice is one sale. A sale without a URL is one already stored when {@code copy} sales like it,
-     * the same in every field, are stored without a URL: importing the same CSV twice would otherwise count each of its
-     * sales twice, which raises the grade's confidence on no new evidence.
+     * listing URL entered twice is one sale. So is a sale entered once with its URL and once without, in either order: a
+     * sale is already stored when {@code copy} sales the same in every field are. Two with different URLs are two sales,
+     * unless one like them is stored without a URL: it could be either, so both are refused.
+     * Importing the same CSV twice, or again with its links filled in, would otherwise count each of its sales twice, which
+     * raises the grade's confidence on no new evidence. It can leave out a real sale that looks the same as one without a
+     * URL: fewer sales is the side to err on.
      *
-     * @param copy which of the identical sales being entered this is, from 1. Two sales in one file can really be the same
-     *             in every field; the second is copy 2, so it is stored, and importing the file again stores neither
+     * @param copy which of the identical sales being entered this is, from 1 (for one with a URL, among those without).
+     *             Two sales in one file can really be the same in every field; the second is copy 2, so it is stored, and
+     *             importing the file again stores neither
      * @throws IllegalArgumentException with the reason, if the sale isn't a usable comp, or its URL is stored for
      *                                  another card or with other details, so one of the two entries is wrong
      * @throws AlreadyRecorded          if the sale is already stored
@@ -251,6 +255,9 @@ class CompIngestionService {
         if (problem != null) {
             throw new IllegalArgumentException(problem);
         }
+        // Nothing in the table stops two entries of one sale without a URL at once, so they go one at a time per card.
+        jdbc.sql("select pg_advisory_xact_lock(hashtext(:key))").param("key", "manual-comp:" + sale.catalogCardId())
+                .query((rs, n) -> 1).list();
         SoldComp stored = comps.findBySourceAndExternalSaleId(sale.source(), sale.externalSaleId()).orElse(null);
         if (stored != null) {
             if (!stored.getCatalogCardId().equals(sale.catalogCardId())) {
@@ -261,29 +268,30 @@ class CompIngestionService {
             }
             throw new AlreadyRecorded("This sale is already recorded");
         }
-        if (sale.url() == null) {
-            // Nothing in the table stops two of these at once, so they go one at a time per card.
-            jdbc.sql("select pg_advisory_xact_lock(hashtext(:key))").param("key", "manual-comp:" + sale.catalogCardId())
-                    .query((rs, n) -> 1).list();
-            if (storedWithoutUrl(sale) >= copy) {
-                throw new AlreadyRecorded("A sale with the same grade or condition, price, date, type and marketplace is already recorded. "
-                        + "If this is a different sale, add its link.");
-            }
+        boolean linked = sale.url() != null;
+        if (storedLike(sale, linked) >= copy) {
+            throw new AlreadyRecorded("A sale with the same grade or condition, price, date, type and marketplace is already recorded"
+                    + (linked ? " without a link" : "") + ", so this may be the same one."
+                    + (!linked && storedLike(sale, true) == 0 ? " If this is a different sale, add its link." : ""));
         }
         return comps.save(new SoldComp(sale, "manual entry", Instant.now(), null));
     }
 
-    /** How many manual comps without a URL have this sale's card, grade or condition, price, date, type and marketplace. */
-    private long storedWithoutUrl(PriceSource.Sale sale) {
+    /**
+     * How many manual comps have this sale's card, grade or condition, price, date, type and marketplace, with a
+     * URL or without, or only those without.
+     */
+    private long storedLike(PriceSource.Sale sale, boolean onlyWithoutUrl) {
         return jdbc.sql("""
                         select count(*) from sold_comp
-                        where source = :source and catalog_card_id = :card and url is null
+                        where source = :source and catalog_card_id = :card and (url is null or not :onlyWithoutUrl)
                           and grading_company is not distinct from :company and grade is not distinct from :grade
                           and raw_condition is not distinct from :condition
                           and price = :price and currency = :currency and sold_on = :soldOn and listing_type = :type
                           and lower(raw ->> 'marketplace') is not distinct from lower(:marketplace)""")
                 .param("source", sale.source())
                 .param("card", sale.catalogCardId())
+                .param("onlyWithoutUrl", onlyWithoutUrl)
                 .param("company", sale.gradingCompany() == null ? null : sale.gradingCompany().name(), Types.VARCHAR)
                 .param("grade", sale.grade(), Types.NUMERIC)
                 .param("condition", sale.rawCondition() == null ? null : sale.rawCondition().name(), Types.VARCHAR)
