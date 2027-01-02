@@ -982,6 +982,20 @@ p.error[role='status'] {
   overflow-wrap: normal;
 }
 
+/* A date or an amount never breaks across lines, and other words only between them. */
+.whole {
+  white-space: nowrap;
+}
+
+.whole-words th,
+.whole-words td {
+  overflow-wrap: normal;
+}
+
+.whole-words .code {
+  overflow-wrap: anywhere;
+}
+
 /* Wide tables scroll inside their own box instead of the page. */
 .scroll {
   overflow-x: auto;
@@ -1743,15 +1757,19 @@ h1[tabindex='-1']:focus {
   container-type: inline-size;
 }
 
-@container (max-width: 24rem) {
+/* For more columns: the query's em is this box's text size, so this switches at 36rem. The table sets its own size. */
+.stacks-wide {
+  font-size: 1.2rem;
+}
+
+@container (max-width: 30em) {
   .stacks .table,
   .stacks tbody,
   .stacks tfoot {
     display: block;
   }
 
-  .stacks thead,
-  .stacks td:empty {
+  .stacks thead {
     display: none;
   }
 
@@ -1783,6 +1801,11 @@ h1[tabindex='-1']:focus {
     margin-right: auto;
     color: var(--color-muted);
     text-align: left;
+  }
+
+  /* After the rule above, which it has to beat: nothing to say, no line. */
+  .stacks .table td:empty {
+    display: none;
   }
 
   /* The heading reads as one: "If it's a PSA 10". */
