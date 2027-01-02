@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -36,6 +37,8 @@ class SellerDecisionEmails {
             Instant now = Instant.now();
             notifier.queue("SELLER_DECISION:" + event.requestId(), Template.SELLER_DECISION, event.userId(), event.orgId(), null,
                     content(event), now, now);
+        } catch (DataAccessException e) {
+            throw e; // The answer can't commit after a database error, so say so (DealEmails).
         } catch (RuntimeException e) {
             log.error("Couldn't queue the seller decision email for request {}", event.requestId(), e);
         }

@@ -17,6 +17,7 @@ import java.util.Locale;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -56,11 +57,16 @@ class DealEmails {
         this.properties = properties;
     }
 
-    /** Never fails the step it's about: a missed email is logged, the sale goes on. */
+    /**
+     * A missed email is logged and the sale goes on ({@link Notifier} handles one the database refuses). Any other database
+     * error is thrown: the step can't commit after one, and saying so beats a 200 for something that wasn't recorded.
+     */
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT, fallbackExecution = true)
     void on(DealStepRecorded event) {
         try {
             handle(event, Instant.now());
+        } catch (DataAccessException e) {
+            throw e;
         } catch (RuntimeException e) {
             log.error("Couldn't queue the email for {} on listing {}", event.step(), event.listingId(), e);
         }
@@ -70,10 +76,15 @@ class DealEmails {
         switch (event.step()) {
             case TAKEN -> deals.deal(event.listingId()).ifPresent(d -> taken(d, now));
             case LABELLED -> {
-                cancelPending(event, Template.SALE_TAKEN, "The label was bought", now);
-                deals.deal(event.listingId()).ifPresent(d -> labelled(d, now));
+                // If that email is refused, "sold, label not ready yet" still goes: it links to the page the label is on.
+                if (deals.deal(event.listingId()).map(d -> labelled(d, now)).orElse(true)) {
+                    cancelPending(event, Template.SALE_TAKEN, "The label was bought", now);
+                }
             }
-            case SHIPPED -> deals.deal(event.listingId()).ifPresent(d -> shipped(d, now));
+            case SHIPPED -> {
+                cancelToShip(event, "The seller shipped it", now);
+                deals.deal(event.listingId()).ifPresent(d -> shipped(d, now));
+            }
             case ARRIVED -> {
                 cancelToShip(event, "The card arrived", now);
                 cancelPending(event, Template.CARD_SHIPPED, "The card arrived", now);
@@ -114,15 +125,15 @@ class DealEmails {
         String title = d.card().title();
         EmailContent content = EmailContent.of("Sold: " + title + " for " + money(d.price()),
                 List.of("A buyer took your " + title + " at " + money(d.price()) + ".",
-                        "Your shipping label isn't ready yet. Don't ship the card until the label shows on its page in Rawmark. "
-                                + "We'll email you when it does.",
+                        "Your shipping label wasn't ready when we wrote this. Don't ship the card until the label shows on its page in "
+                                + "Rawmark, so look there. We normally email you when it does, too.",
                         "The buyer pays you directly within 7 days of the card arriving as shown."),
                 "See the sale", sellerLink(d), DEAL_FOOTER);
         notifier.queue(key(Template.SALE_TAKEN, d), Template.SALE_TAKEN, d.sellerUserId(), d.sellerOrgId(), d.listingId(), content,
                 now.plus(LABEL_GRACE), now);
     }
 
-    private void labelled(Deal d, Instant now) {
+    private boolean labelled(Deal d, Instant now) {
         String title = d.card().title();
         EmailContent content = EmailContent.of("Sold, label ready: " + title + " for " + money(d.price()),
                 List.of("A buyer took your " + title + " at " + money(d.price()) + ".",
@@ -131,7 +142,7 @@ class DealEmails {
                                 + "so the buyer can record it arriving.",
                         "The buyer pays you directly within 7 days of the card arriving as shown."),
                 "Get your label", sellerLink(d), DEAL_FOOTER);
-        notifier.queue(key(Template.LABEL_READY, d), Template.LABEL_READY, d.sellerUserId(), d.sellerOrgId(), d.listingId(), content, now, now);
+        return notifier.queue(key(Template.LABEL_READY, d), Template.LABEL_READY, d.sellerUserId(), d.sellerOrgId(), d.listingId(), content, now, now);
     }
 
     /** The deal waits on the buyer from here: payment is only due once they record the arrival. */

@@ -196,6 +196,35 @@ class DealStepEmailsTest {
         assertThat(sent).allSatisfy(e -> assertThat(text(e)).doesNotContain("no money yet", "still nothing", "null"));
     }
 
+    /** One refused email takes nothing else with it: not the seller's, and not the withdrawal of "ship it". */
+    @Test
+    void aCancelWithdrawsShipItEvenWhenTheBuyersEmailIsRefused() throws Exception {
+        take();
+        jdbc.execute("alter table email_message add constraint no_buyer_email check (dedupe_key not like 'DEAL_CANCELLED:%:buyer') not valid");
+        try {
+            cancel();
+        } finally {
+            jdbc.execute("alter table email_message drop constraint no_buyer_email");
+        }
+
+        assertThat(email("LABEL_READY").get("status")).isEqualTo("CANCELLED");
+        assertThat(text(email("DEAL_CANCELLED"))).contains("Don't ship it");
+    }
+
+    @Test
+    void aSellerStillHearsItSoldWhenTheLabelEmailIsRefused() throws Exception {
+        jdbc.execute("alter table email_message add constraint no_label_email check (template <> 'LABEL_READY') not valid");
+        try {
+            take();
+        } finally {
+            jdbc.execute("alter table email_message drop constraint no_label_email");
+        }
+
+        assertThat(email("SALE_TAKEN").get("status")).isEqualTo("PENDING");
+        seller("/shipped");
+        assertThat(email("SALE_TAKEN").get("status")).isEqualTo("CANCELLED");
+    }
+
     private void dispute(String note) throws Exception {
         api.postJson("/api/orgs/" + seller.orgId() + "/listings/" + card.listingId() + "/dispute", "{\"note\":\"" + note + "\"}", seller.who())
                 .andExpect(status().isOk());
@@ -204,6 +233,24 @@ class DealStepEmailsTest {
     private void resolve(String how) throws Exception {
         api.postJson("/api/admin/deals/" + card.listingId() + "/resolve", "{\"reason\":\"" + how + "\"}", api.admin())
                 .andExpect(status().isOk());
+    }
+
+    /** The emails say they never fail their step: here the database refuses one, and the seller's word is still recorded. */
+    @Test
+    void aStepIsRecordedEvenWhenItsEmailCantBe() throws Exception {
+        take();
+        jdbc.execute("alter table email_message add constraint no_shipped_email check (template <> 'CARD_SHIPPED') not valid");
+        try {
+            seller("/shipped");
+        } finally {
+            jdbc.execute("alter table email_message drop constraint no_shipped_email");
+        }
+
+        assertThat(emails("CARD_SHIPPED")).isEmpty();
+        assertThat(jdbc.queryForObject("select count(*) from listing_event where listing_id = ?::uuid and type = 'SHIPPED'", Integer.class,
+                card.listingId())).isOne();
+        buyer("/received", "{}");
+        assertThat(emails("PAYMENT_DUE")).hasSize(1);
     }
 
     @Test
