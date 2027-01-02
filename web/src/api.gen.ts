@@ -2245,6 +2245,7 @@ export interface components {
             identity: string;
             nextStep: string;
             offer: components["schemas"]["CardStatusServiceLiveOffer"];
+            sale: components["schemas"]["CardStatusServiceSalePrice"];
             sellersWord: boolean;
             /** @enum {string} */
             stage: "PHOTOS" | "LOT" | "IDENTIFYING" | "ASSESSING" | "PRICING" | "NO_OFFER" | "OVER_LIMIT" | "READY" | "OFFERED" | "LISTED" | "SOLD" | "SHIPPED" | "ARRIVED" | "PAID" | "RETURNED";
@@ -2268,6 +2269,13 @@ export interface components {
             need: "LABEL_READY" | "PAYMENT_DUE" | "PAYMENT_CHECK" | "CARD_RETURNING" | "OFFER_EXPIRING" | "OFFER_READY" | "GET_OFFER" | "RETAKE" | "CONFIRM_CARD" | "CHECKING";
             offer: components["schemas"]["CardStatusServiceLiveOffer"];
             sides: string[];
+        };
+        CardStatusServiceSalePrice: {
+            /** Format: date-time */
+            forSaleUntil: string;
+            /** Format: date-time */
+            paidOn: string;
+            price: number;
         };
         CatalogControllerCardIdentificationView: {
             /** Format: uuid */

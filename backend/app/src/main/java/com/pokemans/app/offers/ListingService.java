@@ -80,12 +80,20 @@ class ListingService {
         this.pricing = pricing;
     }
 
-    /** The seller's view: the latest offer on the card and its latest listing. */
+    /**
+     * The seller's view: the card's latest listing, and its offer: the one it was posted with while it's for sale or sold,
+     * whatever offers came later, else the latest.
+     */
     @Transactional(readOnly = true)
     SaleView sale(UUID cardItemId) {
         Optional<CardOffer> offer = offers.findFirstByCardItemIdOrderByCreatedAtDesc(cardItemId);
         Optional<SaleListing> listing = listings.findFirstByCardItemIdOrderByCreatedAtDesc(cardItemId);
         Map<UUID, List<ListingEvent>> history = events.history(listing.stream().toList());
+        boolean standing = listing.map(l -> status(l, history.getOrDefault(l.getId(), List.of()), Instant.now()))
+                .filter(s -> s == Status.OPEN || s == Status.ACCEPTED).isPresent();
+        if (standing && !listing.get().getOfferId().equals(offer.map(CardOffer::getId).orElse(null))) {
+            offer = offers.findById(listing.get().getOfferId());
+        }
         return new SaleView(offer.map(views::offerView).orElse(null),
                 listing.map(l -> views.listingView(l, history.getOrDefault(l.getId(), List.of()))).orElse(null));
     }

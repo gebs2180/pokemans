@@ -283,6 +283,12 @@ class OfferService {
         return offers.findById(offerId).map(o -> inputs(o).identity()).orElse(null);
     }
 
+    /** The offer's firm price, as stored. */
+    @Transactional(readOnly = true)
+    BigDecimal price(UUID offerId) {
+        return offers.findById(offerId).orElseThrow().getPrice();
+    }
+
     @Transactional(readOnly = true)
     Optional<CardOffer> latest(UUID cardItemId) {
         return offers.findFirstByCardItemIdOrderByCreatedAtDesc(cardItemId);
