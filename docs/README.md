@@ -51,6 +51,7 @@ Which files here describe how things work now, and which are dated records. Chec
 | [2026-11-09-deep-review.md](reviews/2026-11-09-deep-review.md) | **Historical** | Whole-system review. Findings B4 and others were acted on in PRs #108 and #109 and later parameter sets (1.5.0 onward); some findings are still open. Unsure which, so check a finding against the code before acting. "Defaults to confirm" items are still Zach's to decide. |
 | [2026-11-12-ux-walkthrough.md](reviews/2026-11-12-ux-walkthrough.md) | **Historical** | Judged against `main` of 2026-11-11. Largely acted on by PRs #132 and #133 (the Ledger look and labelling tools). Unsure which findings remain. |
 | [2026-11-13-ui-review-132-133.md](reviews/2026-11-13-ui-review-132-133.md) | **Historical** | Review of PRs #132 and #133. Fixed in #135 (findings 8–10, 16–20) and #136 (finding 21); the rest are unsure. |
+| [2027-01-02-pre-deploy-check.md](reviews/2027-01-02-pre-deploy-check.md) | **Current** until that deploy is done | Go or no-go for deploying everything from #201 to #265, the bugs still open, and the deploy checklist. |
 | [img/](reviews/img/) | **Historical** | Screenshots for the 2026-11-13 review. |
 
 ## [architecture/](architecture/README.md)
