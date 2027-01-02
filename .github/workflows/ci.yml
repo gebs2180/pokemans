@@ -8,8 +8,10 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request cancels the run before it. Every commit on main gets its own group, so one merge
+# doesn't cancel the checks of the merge before it.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -35,6 +37,11 @@ jobs:
           cache-provider: basic
       - name: Build and test (includes valuation-core golden tests)
         run: ./gradlew build --console=plain
+      # The grading dataset, scorer and PokeTrace scripts in analysis/ use only the standard library, so the
+      # runner's own Python runs them. A step here, not a job of its own, so the required checks cover them.
+      - name: Analysis script tests
+        run: for d in $(dirname */test_*.py | sort -u); do (cd "$d" && python3 -m unittest) || exit 1; done
+        working-directory: analysis
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -71,12 +78,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-provider: basic # as in the backend job
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
