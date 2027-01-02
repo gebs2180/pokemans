@@ -48,39 +48,44 @@ class CardStatusService {
      *                 withdrawn, posted or sold
      * @param sale     the price of a card posted now, or sold and confirmed paid; else null, in particular between a buyer
      *                 taking it and the seller confirming the payment, and for a card that came back
+     * @param payment  at {@link Stage#PAID}, what's said about the payment; else null
      */
     record CardStatus(UUID cardId, Stage stage, String identity, String nextStep, boolean canOffer, Assessments.Summary condition,
                       Instant deadline, boolean sellersWord, Instant waitingSince, LiveOffer offer,
-                      SalePrice sale) {
+                      SalePrice sale, ListingStateMachine.Payment payment) {
 
         CardStatus(UUID cardId, Stage stage, String identity, String nextStep, boolean canOffer) {
-            this(cardId, stage, identity, nextStep, canOffer, null, null, false, null, null, null);
+            this(cardId, stage, identity, nextStep, canOffer, null, null, false, null, null, null, null);
         }
 
         CardStatus withCondition(Assessments.Summary summary) {
-            return new CardStatus(cardId, stage, identity, nextStep, canOffer, summary, deadline, sellersWord, waitingSince, offer, sale);
+            return new CardStatus(cardId, stage, identity, nextStep, canOffer, summary, deadline, sellersWord, waitingSince, offer, sale, payment);
         }
 
         CardStatus withDeadline(Instant at) {
-            return new CardStatus(cardId, stage, identity, nextStep, canOffer, condition, at, sellersWord, waitingSince, offer, sale);
+            return new CardStatus(cardId, stage, identity, nextStep, canOffer, condition, at, sellersWord, waitingSince, offer, sale, payment);
         }
 
         CardStatus withSellersWord(boolean waiting) {
-            return new CardStatus(cardId, stage, identity, nextStep, canOffer, condition, deadline, waiting, waitingSince, offer, sale);
+            return new CardStatus(cardId, stage, identity, nextStep, canOffer, condition, deadline, waiting, waitingSince, offer, sale, payment);
         }
 
         CardStatus withWaitingSince(Instant since) {
-            return new CardStatus(cardId, stage, identity, nextStep, canOffer, condition, deadline, sellersWord, since, offer, sale);
+            return new CardStatus(cardId, stage, identity, nextStep, canOffer, condition, deadline, sellersWord, since, offer, sale, payment);
         }
 
         /** The offer's own price and end, from the row its page reads. */
         CardStatus withOffer(CardOffer o) {
             return new CardStatus(cardId, stage, identity, nextStep, canOffer, condition, o.getExpiresAt(), sellersWord, waitingSince,
-                    new LiveOffer(o.getPrice(), o.getExpiresAt()), sale);
+                    new LiveOffer(o.getPrice(), o.getExpiresAt()), sale, payment);
         }
 
         CardStatus withSale(SalePrice at) {
-            return new CardStatus(cardId, stage, identity, nextStep, canOffer, condition, deadline, sellersWord, waitingSince, offer, at);
+            return new CardStatus(cardId, stage, identity, nextStep, canOffer, condition, deadline, sellersWord, waitingSince, offer, at, payment);
+        }
+
+        CardStatus withPayment(ListingStateMachine.Payment said) {
+            return new CardStatus(cardId, stage, identity, nextStep, canOffer, condition, deadline, sellersWord, waitingSince, offer, sale, said);
         }
     }
 
@@ -408,9 +413,14 @@ class CardStatusService {
             case ARRIVED -> new CardStatus(cardId, Stage.ARRIVED, identity,
                     "It arrived. The buyer pays you directly: tell us here when they have, or if they haven't by the date on this page.", false)
                     .withDeadline(deal.payBy()).withSellersWord(deal.disputedAt() == null);
-            case PAID -> new CardStatus(cardId, Stage.PAID, identity, deal.confirmedAt() != null ? "Paid. Nothing more to do."
-                    : "The buyer says they paid you. Tell us here whether you got it.", false)
-                    .withSellersWord(deal.confirmedAt() == null && deal.disputedAt() == null);
+            case PAID -> {
+                ListingStateMachine.Payment payment = ListingStateMachine.payment(deal);
+                yield new CardStatus(cardId, Stage.PAID, identity, switch (payment) {
+                    case CONFIRMED -> "Paid. Nothing more to do.";
+                    case WITH_US -> "You told us you haven't been paid. Zach will be in touch.";
+                    case BUYER_SAYS_PAID -> "The buyer says they paid you. Tell us here whether you got it.";
+                }, false).withSellersWord(payment == ListingStateMachine.Payment.BUYER_SAYS_PAID).withPayment(payment);
+            }
             case RETURNED -> new CardStatus(cardId, Stage.RETURNED, identity,
                     "The buyer is sending it back. Tell us here once you have it.", false).withSellersWord(true);
             default -> new CardStatus(cardId, Stage.SOLD, identity, "A buyer took it: ship it with the prepaid label once it shows on this card's page.", false)

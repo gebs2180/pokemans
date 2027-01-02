@@ -167,6 +167,31 @@ final class ListingStateMachine {
                 resolved == null ? null : new UndoView(resolved.getNote(), resolved.getCreatedAt()), held, cardBackAt);
     }
 
+    /** What's said about the payment of a deal at {@link DealStage#PAID}. */
+    enum Payment {
+        /** The buyer recorded paying, and the seller hasn't answered that yet. */
+        BUYER_SAYS_PAID,
+        /** The seller then told us they haven't been paid: it's for us to sort out. */
+        WITH_US,
+        /** The seller said they got paid. */
+        CONFIRMED
+    }
+
+    /**
+     * Where the payment stands, or null before either side said it was made and once the card went back. A seller who told us
+     * they were unpaid <em>before</em> the buyer recorded paying still has to say whether it came: the same rule as
+     * {@code whoseMove} on the card's page (web/src/dealSteps.ts), so change both together.
+     */
+    static Payment payment(Progress deal) {
+        if (deal == null || deal.stage() != DealStage.PAID) {
+            return null;
+        }
+        if (deal.confirmedAt() != null) {
+            return Payment.CONFIRMED;
+        }
+        return deal.disputedAt() != null && deal.disputedAt().isAfter(deal.paidAt()) ? Payment.WITH_US : Payment.BUYER_SAYS_PAID;
+    }
+
     /** What on this deal is waiting for the admin: an open DISPUTED, or a RETURNED nobody has reviewed. Null when nothing is. */
     static ListingEvent awaitingAdmin(List<ListingEvent> history) {
         ListingEvent waiting = null;

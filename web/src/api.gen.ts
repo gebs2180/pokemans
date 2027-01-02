@@ -2245,6 +2245,8 @@ export interface components {
             identity: string;
             nextStep: string;
             offer: components["schemas"]["CardStatusServiceLiveOffer"];
+            /** @enum {string} */
+            payment: "BUYER_SAYS_PAID" | "WITH_US" | "CONFIRMED";
             sale: components["schemas"]["CardStatusServiceSalePrice"];
             sellersWord: boolean;
             /** @enum {string} */
