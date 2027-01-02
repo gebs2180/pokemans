@@ -247,6 +247,50 @@ window.addEventListener('pageshow', (e) => {
 export function newPageLoad() {
   leaving = null
   leavingAt = 0
+  typedOn = null
+  clickedAt = 0
+  declined = null
+  waitingPhotos.clear()
+}
+
+/** The page someone last typed, picked or chose a file on: leaving it for the login page would lose that. */
+let typedOn: string | null = null
+document.addEventListener(
+  'input',
+  () => {
+    typedOn = window.location.pathname
+    // Typing isn't pressing, even just after a click into the box.
+    clickedAt = 0
+  },
+  true,
+)
+/** When something was last pressed, by pointer or with Enter (which picks a search result without a click). */
+let clickedAt = 0
+const press = () => {
+  clickedAt = Date.now()
+}
+document.addEventListener('click', press, true)
+document.addEventListener('keydown', (e) => e.key === 'Enter' && press(), true)
+/** Photos being sent, or kept in memory to send again, each with its card (photoUpload.ts). They go with the card's page. */
+export const waitingPhotos = new Map<object, string>()
+/** The press someone last answered "stay" to. One press can send several requests: they aren't each asked about. */
+let declined: number | null = null
+
+/**
+ * Whether to leave for the login page: only if nothing would be lost, or the person says so. Asking too often is harmless,
+ * so a page counts as typed on until it's left, even after something on it was sent.
+ *
+ * @param pressed the press the request answers, null for none. Without one, as for a search while typing, it just stays:
+ *   a question popping up mid-word could be answered by the next key
+ */
+function mayLeave(pressed: number | null) {
+  const here = window.location.pathname
+  if (typedOn !== here && ![...waitingPhotos.values()].some((cardId) => here.includes(cardId))) return true
+  // Typing or another press since then: this answer is no longer what they're waiting on.
+  if (pressed === null || pressed !== clickedAt || pressed === declined) return false
+  if (window.confirm("Your session has ended. Log in now? Anything you've entered on this page, or a photo still to send, will be lost. To copy it first, choose Cancel.")) return true
+  declined = pressed
+  return false
 }
 
 let quiet = false
@@ -271,6 +315,9 @@ export function useApi() {
     async <T,>(method: string, path: string, body?: unknown): Promise<T> => {
       // Read before anything is awaited, while inBackground is still running the caller.
       const background = quiet
+      // Another page is open, and what was typed went with the last one: coming back later starts afresh.
+      if (typedOn !== window.location.pathname) typedOn = null
+      const pressed = Date.now() - clickedAt < 1_000 ? clickedAt : null
       const relogin = async () => {
         if (background) throw new ApiError(401, SESSION_ENDED)
         // A backend that rejects every token (no issuer configured, wrong audience) would loop through
@@ -290,6 +337,7 @@ export function useApi() {
           console.error('The API rejected a new login: check its issuer and audience settings.')
           throw new ApiError(401, SIGN_IN_FAILED)
         }
+        if (!mayLeave(pressed)) throw new ApiError(401, STAYED)
         leavingAt = Date.now()
         try {
           sessionStorage.setItem(key, String(leavingAt))
@@ -362,6 +410,9 @@ export const UNREACHABLE = "Couldn't reach Rawmark. Check your connection and tr
 /** No answer we wrote: the server is restarting for an update, or down. */
 export const SERVER_DOWN = "Rawmark isn't answering right now. Wait a minute, then try again."
 export const SESSION_ENDED = 'Your session has ended. Try again to log in.'
+/** A login in another tab of the same browser counts here too: they share it. */
+export const STAYED =
+  "Your session has ended, so this wasn't sent. What you've entered is still here. Copy it, then try again to log in. Or log in to Rawmark in another tab first, and then try again."
 export const SIGN_IN_FAILED = `We couldn't sign you in. Log out at the top of the page, then log in again. If it keeps happening, write to ${CONTACT}.`
 export const UPLOAD_FAILED = "The photo didn't upload. Check your connection and try again."
 

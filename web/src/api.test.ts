@@ -1,6 +1,7 @@
 import { renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { ApiError, apiPath, newPageLoad, SERVER_DOWN, SIGN_IN_FAILED, UNREACHABLE, UPLOAD_FAILED, uploadToStorage, useApi } from './api'
+import { ApiError, apiPath, newPageLoad, SERVER_DOWN, SIGN_IN_FAILED, STAYED, UNREACHABLE, UPLOAD_FAILED, uploadToStorage, useApi } from './api'
+import { failedUpload, uploadPhoto } from './pages/photoUpload'
 import { auth0, respond } from './test/auth0'
 
 function api() {
@@ -103,6 +104,141 @@ describe('useApi', () => {
     window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
     await expect(api()('GET', '/api/me')).rejects.toThrow('Redirecting')
     expect(auth0.loginWithRedirect).toHaveBeenCalledTimes(3)
+  })
+
+  it('asks before leaving a page where something was typed, and stays if told to', async () => {
+    window.history.pushState({}, '', '/orgs/o1/deals')
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirm)
+    document.dispatchEvent(new Event('input'))
+    vi.stubGlobal('fetch', async () => respond(401))
+    // A search while typing: nobody pressed anything, so nobody is asked.
+    await expect(api()('GET', '/api/search')).rejects.toThrow(STAYED)
+    expect(confirm).not.toHaveBeenCalled()
+    document.dispatchEvent(new Event('click'))
+    vi.stubGlobal('fetch', async () => respond(401))
+    await expect(api()('POST', '/api/things', {})).rejects.toThrow(STAYED)
+    // The page's own reload after the failure isn't asked about again.
+    await expect(api()('GET', '/api/things')).rejects.toThrow(STAYED)
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(auth0.loginWithRedirect).not.toHaveBeenCalled()
+
+    // Pressing again is a new question, however soon.
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    document.dispatchEvent(new Event('click'))
+    await expect(api()('POST', '/api/things', {})).rejects.toThrow(STAYED)
+    expect(confirm).toHaveBeenCalledTimes(2)
+
+    // Logged in from another tab: it's sent.
+    vi.stubGlobal('fetch', async () => respond(200, 'ok'))
+    await expect(api()('POST', '/api/things', {})).resolves.toBe('ok')
+  })
+
+  it("doesn't ask anyone to give up their work for a login that is being turned down", async () => {
+    const confirm = vi.fn(() => true)
+    vi.stubGlobal('confirm', confirm)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.stubGlobal('fetch', async () => respond(401))
+    sessionStorage.setItem('pokemans.reloginAt', String(Date.now() - 5000))
+    document.dispatchEvent(new Event('input'))
+    document.dispatchEvent(new Event('click'))
+    await expect(api()('POST', '/api/things', {})).rejects.toThrow(SIGN_IN_FAILED)
+    expect(confirm).not.toHaveBeenCalled()
+    vi.mocked(console.error).mockRestore()
+  })
+
+  it('protects a photo from the moment it starts being sent', async () => {
+    window.history.pushState({}, '', '/orgs/o1/cards/c1')
+    vi.stubGlobal('confirm', () => false)
+    vi.stubGlobal('fetch', async () => respond(401))
+    await expect(uploadPhoto(api(), 'o1', 'c1', { side: 'BACK', file: new File(['x'], 'x.jpg') }, () => {})).rejects.toThrow(STAYED)
+  })
+
+  it('leaves for the login page when told to, and without asking from a page with nothing typed', async () => {
+    const confirm = vi.fn(() => true)
+    vi.stubGlobal('confirm', confirm)
+    vi.stubGlobal('fetch', async () => respond(401))
+    document.dispatchEvent(new Event('input'))
+    document.dispatchEvent(new Event('click'))
+    await expect(api()('POST', '/api/things', {})).rejects.toThrow('Redirecting')
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(auth0.loginWithRedirect).toHaveBeenCalledTimes(1)
+
+    newPageLoad()
+    sessionStorage.clear()
+    document.dispatchEvent(new Event('input'))
+    window.history.pushState({}, '', '/elsewhere')
+    await expect(api()('GET', '/api/things')).rejects.toThrow('Redirecting')
+    expect(confirm).toHaveBeenCalledTimes(1)
+  })
+
+  it("stays on a card's page while any of its photos waits, and nowhere else", async () => {
+    const shot = (side: 'FRONT' | 'BACK') => ({ side, file: new File(['x'], 'x.jpg'), photoId: side as string })
+    const [front, back] = [shot('FRONT'), shot('BACK')]
+    vi.stubGlobal('confirm', () => false)
+    window.history.pushState({}, '', '/orgs/o1/cards/c1')
+    const ended = async (path: string) => {
+      window.history.pushState({}, '', path)
+      newLogin()
+      vi.stubGlobal('fetch', async () => respond(401))
+      return api()('GET', '/api/things').catch((e: Error) => e.message)
+    }
+    /** As after coming back from a login, with the page's memory kept. */
+    const newLogin = () => {
+      sessionStorage.clear()
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+    }
+
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('Failed to fetch')
+    })
+    await uploadPhoto(api(), 'o1', 'c1', front, () => {}).catch((e: unknown) => failedUpload(e, [front, back]))
+    expect(await ended('/orgs/o1/cards/c1')).toBe(STAYED)
+    expect(await ended('/orgs/o1')).toContain('Redirecting')
+
+    // A new front takes the old one's place; the back still waits, until it's sent too.
+    vi.stubGlobal('fetch', async () => respond(200, {}))
+    await uploadPhoto(api(), 'o1', 'c1', shot('FRONT'), () => {})
+    expect(await ended('/orgs/o1/cards/c1')).toBe(STAYED)
+    vi.stubGlobal('fetch', async () => respond(200, {}))
+    await uploadPhoto(api(), 'o1', 'c1', back, () => {})
+    expect(await ended('/orgs/o1/cards/c1')).toContain('Redirecting')
+  })
+
+  it('asks after Enter as after a click, not for a search just after clicking into the box', async () => {
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirm)
+    vi.stubGlobal('fetch', async () => respond(401))
+    document.dispatchEvent(new Event('click'))
+    document.dispatchEvent(new Event('input'))
+    await expect(api()('GET', '/api/search')).rejects.toThrow(STAYED)
+    expect(confirm).not.toHaveBeenCalled()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    await expect(api()('GET', '/api/search')).rejects.toThrow(STAYED)
+    expect(confirm).toHaveBeenCalledTimes(1)
+  })
+
+  it("doesn't ask when they have started typing since the press", async () => {
+    const confirm = vi.fn(() => true)
+    vi.stubGlobal('confirm', confirm)
+    vi.stubGlobal('fetch', async () => {
+      document.dispatchEvent(new Event('input'))
+      return respond(401)
+    })
+    document.dispatchEvent(new Event('click'))
+    await expect(api()('GET', '/api/things')).rejects.toThrow(STAYED)
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('goes straight to login from a page typed on before, but left since', async () => {
+    window.history.pushState({}, '', '/a')
+    document.dispatchEvent(new Event('input'))
+    window.history.pushState({}, '', '/b')
+    vi.stubGlobal('fetch', async () => respond(200, {}))
+    await api()('GET', '/api/things')
+    window.history.pushState({}, '', '/a')
+    vi.stubGlobal('fetch', async () => respond(401))
+    await expect(api()('GET', '/api/things')).rejects.toThrow('Redirecting')
   })
 
   it('goes to login again when the way there was stopped', async () => {

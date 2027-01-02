@@ -74,6 +74,11 @@ describe('NewCardPage', () => {
     await user.upload(screen.getByLabelText('Take front photo'), new File(['f'], 'front.jpg', { type: 'image/jpeg' }))
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     expect(screen.getByLabelText('Take front photo')).toBeInTheDocument()
+    // The photo isn't lost with the request.
+    const fetchMock = vi.mocked(fetch)
+    const before = fetchMock.mock.calls.length
+    await user.click(screen.getByRole('button', { name: 'Use the same photo again' }))
+    expect(fetchMock.mock.calls.length).toBe(before + 1)
   })
 
   it("hands the card's page a photo that didn't get through, with the ones still to send", async () => {
