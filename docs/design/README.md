@@ -1,8 +1,8 @@
 # Design directions, 2027-01-02
 
-**Status: waiting for Zach to choose.** Nothing in `web/` has changed. Zach asked for much more sophisticated UX after comparing ours with competitors'. He didn't say which competitors or what he disliked, so these three directions are far apart on purpose: which one he likes tells us what he meant.
+**Status: waiting for Zach to choose.** Nothing in `web/` has changed. Zach asked for much more sophisticated UX after comparing ours with competitors'. He named GradeValue and CardGrade.io "for starters" ([how we compare](#gradevalue-and-cardgradeio)), but not what he dislikes, so the three directions are far apart on purpose: which one he likes tells us what he meant.
 
-**Try them:** https://claude.ai/artifact/KnWUxbq4ieCvyhspCGZxbQ (private to Zach), or open [prototype/index.html](prototype/index.html). Each has the same five screens, beside today's app, in light and dark. They're clickable: sell the lynx, ship it, get paid, or say you haven't been.
+**Try them:** https://claude.ai/artifact/KnWUxbq4ieCvyhspCGZxbQ (private to Zach), or open [prototype/index.html](prototype/index.html). Each has the same six screens, beside today's app, in light and dark. They're clickable: sell the lynx, ship it, get paid, or say you haven't been.
 
 **Recommendation: Showcase**, plus the "whose move is it" line from Ticket. [Why, and the plan](#recommendation).
 
@@ -33,9 +33,36 @@ More: [empty home](img/today/empty.jpg), [market](img/today/market.jpg), [not pa
 
 The admin's pages have the same plainness, but a dense, quiet table suits a queue. I'd leave them out of this.
 
-## What others do
+## GradeValue and CardGrade.io
 
-**I didn't see any of these products.** This session's network blocks their sites and the app stores, so this comes from search summaries of their own pages, reviews and guides. Check the patterns on your phone before relying on them.
+**I couldn't open either site.** The network here blocks both, so this rests on search-result text from their own public pages, including GradeValue's public reports. I haven't seen their screens, so I can't judge their colour, type or polish. Nothing here touches our CardGrade integration or its terms.
+
+Both answer "what grade would this get?" before someone pays for grading. We answer "what will someone pay me for it now?" A collector will judge our condition evidence against theirs.
+
+| | [GradeValue](https://gradevalue.com/) | [CardGrade.io](https://cardgrade.io/how-it-works) | Rawmark today |
+|---|---|---|---|
+| **Getting started** | Measure centering free, with no account | One free grade for eligible new accounts; about 60 seconds | Invite, sign in, terms, then photos |
+| **Photos** | Upload photos | On-screen alignment guides that flag light and angle; eight close-ups on higher plans | Two file buttons. Problems are reported after the upload |
+| **The grade** | One estimated grade, from [a report per card](https://gradevalue.com/report/BKB7NBYF7CH2W8) | A predicted grade for each grading company, with a confidence figure and scores for centering, corners, edges and surface | "PSA 8–10, most likely 9" in small text above the offer |
+| **The evidence** | Centering for front and back, and defects counted by side and named, such as "scratch or scuff" | The sub-scores, and which one costs the most | We have centering, what holds it back and a close-up view, but as lines of text or far down the page |
+| **The price** | Raw price, PSA 10 price and the return from grading | A market value estimate | **One firm price a buyer can accept**, with the sum behind it |
+
+**What they do better:** they lead with the card's result and its evidence, and they give something useful before asking for much.
+
+**What we do better, and should show off:** our price is an offer, not an estimate. It uses the chance of every likely grade, where the GradeValue reports I found compare the raw price with a PSA 10. We also show a range rather than a single confident grade. We should keep that even though one big "10" looks better.
+
+**What each direction takes from this.** I added a sixth screen, "What we saw", to all three. It uses only what the app already holds: likely grade, centering and what's holding it back. The values shown are made up.
+- **Showcase:** the centering lines are drawn on your own card, with the likely grade beneath.
+- **Binder:** the fullest report: both sides, the chance of each grade, and the measurements.
+- **Ticket:** an inspection slip, one finding per line.
+
+![What we saw](img/compare-seen.jpg)
+
+Not in the prototypes, because they'd change the product: a free centering check before signing in, and a report you can share. Both are worth asking Zach about.
+
+## The wider set
+
+**I didn't see any of these products either.** Their sites and the app stores are blocked too, so this comes from search summaries of their own pages, reviews and guides. Check the patterns on your phone before relying on them.
 
 | Product | What's reported | What we can take |
 |---|---|---|
@@ -56,6 +83,7 @@ All three keep today's facts, prices and rules, and the same confirm steps.
 | **Idea** | The card never leaves the screen; everything else slides over it | Your whole collection at once, with a number on everything | One document from first photo to payment, and it says whose move it is |
 | **Trust in the price** | One huge number, with "Final. No re-grade on arrival." under it, beside your own card | Price among its facts: good until, likely grade, how you're paid | Reads like a signed document, with the terms printed on it |
 | **Photos** | The photo fills the screen, and the verdict colours its frame | Front and back side by side, with a checklist of what we test | One question per screen |
+| **Likely grade** | Centering lines on your card, grade beneath | A full report with every chance | An inspection slip |
 | **Price breakdown** | The card is cut into slices, one per grade, sized by what each adds | Blocks: width is the chance, height is the worth, and the line across is your offer | An itemised bill. Tap a line for its sales |
 | **After the sale** | The card goes into the mailer and comes out at the other end | Progress bar, dated log, facts | The same ticket, stamped at each step. The tear-off holds your one action |
 | **Best for** | One to about 20 cards | Dozens of cards, and buyers | Nervous first-time sellers |
@@ -94,9 +122,9 @@ The full values are at the top of each section in [prototype/style.css](prototyp
 
 ## Recommendation
 
-**Showcase.** It fixes the biggest gap, the missing card. It looks least like a price tracker, and that matters because we aren't one: we make an offer. Beta sellers have few cards, which is where it works best. Take **"Your move / Buyer's move"** from Ticket, because no deal has been completed in production yet and a stalled one is the likeliest way to lose the first.
+**Showcase.** It fixes the biggest gap, the missing card. Like the two sites Zach named, it leads with the card and the evidence, and it still looks least like a price tracker, because we make an offer. Beta sellers have few cards, which is where it works best. Take **"Your move / Buyer's move"** from Ticket, because no deal has been completed in production yet and a stalled one is the likeliest way to lose the first.
 
-Choose Binder instead if what you envy in competitors is the collection view itself, or if sellers will soon bring 50 cards each. Choose Ticket if you'd rather the app feel safe than exciting.
+Choose Binder instead if what you like in GradeValue and CardGrade.io is the full report and its numbers, or if sellers will soon bring 50 cards each. Choose Ticket if you'd rather the app feel safe than exciting.
 
 **What could go wrong:**
 - **Ordinary photos.** Real photos won't look like these drawings. Try stage 1 with real cards before going further; the app already crops to the card.
@@ -112,6 +140,7 @@ Each stage ships alone and can be stopped after. Sizes are relative: S is one sm
 | **1. Show the card** | First the card at the top of its offer, which needs only `web/`. Then on Home's lists, which needs a small backend change: list responses leave the photo link empty, and "Needs you" has no photo at all | `pages/OfferPanel`, `OfferReveal`, then `ContainerPage`, `NeedsYou` | S, then S–M | No |
 | **2. Foundations** | New tokens, Gabarito, buttons, the field and sheet. Panels lose their borders, and errors get a frame | `index.css`, `ui.tsx`, `App.tsx`, `PolicyProvider.tsx` | M | No |
 | **3. The offer** | Card above, sheet below, one action. The breakdown gets its own view with the slices and the existing table | `OfferPanel`, `OfferReveal`, `CardPage` | M | Order only. Shorter copy needs Zach |
+| **3b. What we saw** | Likely grade, centering and what's holding it back become one view, with lines drawn on the card | `CardPage` (`LikelyGrade`), `OfferReveal` (`CenteringNote`) | M | New view, same facts. Drawing the lines needs the measured positions in the response; check that first |
 | **4. After the sale** | One action per step, "Your move", step dots. The mailer comes last | `SoldPanel`, `DealTimeline`, `dealSteps.ts`, `MarketPage` (deals) | M | Adds "Your move" and "Buyer's move" |
 | **5. Home and photos** | The reel, then the full-screen photo steps | `HomePage`, `OrgPage`, `ContainerPage`, `NewCardPage`, `CardPage`, `PhotoPair` | L | Yes: Home's layout and the photo order |
 | **6. Buyers, landing** | Market and landing in the same style | `MarketPage`, `App.tsx` | M | Landing copy |

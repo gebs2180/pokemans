@@ -1,7 +1,7 @@
 // Placeholder cards for the design prototypes: invented creatures, drawn here. Not real cards, and no artwork but ours.
 // art(card) returns an SVG string of a whole card, 630 x 880 (the 63 x 88 mm of a real one).
 const CARDS = {
-  lynx: { name: 'Emberlynx', set: 'Ashen Coast', no: '084/132', finish: 'Holo', hue: 'ember', sky: ['#ff9a5a', '#ffd9a0'], far: '#d9603f', near: '#7d2433', trim: '#f4c64a' },
+  lynx: { off: [2, 1], name: 'Emberlynx', set: 'Ashen Coast', no: '084/132', finish: 'Holo', hue: 'ember', sky: ['#ff9a5a', '#ffd9a0'], far: '#d9603f', near: '#7d2433', trim: '#f4c64a' },
   wyrm: { name: 'Tidewyrm', set: 'Ashen Coast', no: '031/132', finish: 'Holo', hue: 'tide', sky: ['#0f6f9f', '#7fd6df'], far: '#0b577f', near: '#072f52', trim: '#d5dde3' },
   moth: { name: 'Duskmoth', set: 'Night Orchard', no: '112/098', finish: 'Full art', hue: 'dusk', sky: ['#3a2a78', '#c56aa6'], far: '#4a2f7f', near: '#1f1646', trim: '#d5dde3' },
   tort: { name: 'Mossback', set: 'Night Orchard', no: '017/098', finish: 'Reverse holo', hue: 'moss', sky: ['#a9d27c', '#eef3b8'], far: '#5c9a58', near: '#24553c', trim: '#f4c64a' },
@@ -38,13 +38,13 @@ function art(key, cls = '') {
   return `<svg class="art ${cls}" viewBox="0 0 630 880" role="img" aria-label="${c.name}, front (placeholder drawing)">
   <defs><linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${c.sky[0]}"/><stop offset="1" stop-color="${c.sky[1]}"/></linearGradient><clipPath id="${id}c"><rect x="34" y="34" width="562" height="812" rx="18"/></clipPath>
   <linearGradient id="${id}h" x1="0" y1="0" x2="1" y2="1"><stop offset=".25" stop-color="#fff" stop-opacity="0"/><stop offset=".42" stop-color="#fff" stop-opacity=".34"/><stop offset=".5" stop-color="#bff" stop-opacity=".12"/><stop offset=".62" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
-  <rect width="630" height="880" rx="30" fill="${c.trim}"/><g clip-path="url(#${id}c)"><rect x="34" y="34" width="562" height="812" fill="url(#${id}s)"/>
+  <rect width="630" height="880" rx="30" fill="${c.trim}"/><g transform="translate(${c.off ?? [0, 0]})"><g clip-path="url(#${id}c)"><rect x="34" y="34" width="562" height="812" fill="url(#${id}s)"/>
   <circle cx="450" cy="210" r="120" fill="#fff" opacity=".35"/><path d="M0 500L120 380L230 470L350 340L480 470L630 360V880H0Z" fill="${c.far}"/><path d="M0 590Q160 520 330 580T630 560V880H0Z" fill="${c.near}" opacity=".75"/>
   ${CREATURES[key]}
-  <path d="M0 630Q200 590 330 622T630 610V880H0Z" fill="${c.near}"/><rect x="34" y="34" width="562" height="812" fill="url(#${id}h)"/></g>
+  <path d="M0 630Q200 590 330 622T630 610V880H0Z" fill="${c.near}"/><rect x="34" y="34" width="562" height="812" fill="url(#${id}h)"/></g></g>
   <g font-family="Trebuchet MS,Verdana,sans-serif" fill="#fff"><text x="70" y="716" font-size="56" font-weight="700">${c.name}</text><text x="70" y="758" font-size="25" opacity=".92">${c.set}</text><text x="560" y="812" font-size="24" text-anchor="end">${c.no}</text><path d="M70 782h490" stroke="#fff" stroke-opacity=".45" stroke-width="2"/><text x="70" y="812" font-size="20" opacity=".85">Placeholder card</text></g></svg>`
 }
 function back(cls = '') {
   const rings = [250, 205, 160, 115, 70].map((r, i) => `<path d="M315 ${440 - r * 1.35}L${315 + r} 440L315 ${440 + r * 1.35}L${315 - r} 440Z" fill="${['#263a63', '#35507f', '#4a6a9d', '#7c9ac4', '#e9eef6'][i]}"/>`).join('')
-  return `<svg class="art ${cls}" viewBox="0 0 630 880" role="img" aria-label="Card back (placeholder drawing)"><rect width="630" height="880" rx="30" fill="#1b2a4a"/><rect x="34" y="34" width="562" height="812" rx="18" fill="#2b4270"/>${rings}</svg>`
+  return `<svg class="art ${cls}" viewBox="0 0 630 880" role="img" aria-label="Card back (placeholder drawing)"><rect width="630" height="880" rx="30" fill="#1b2a4a"/><rect x="33" y="36" width="562" height="812" rx="18" fill="#2b4270"/>${rings}</svg>`
 }

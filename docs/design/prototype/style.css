@@ -54,6 +54,10 @@ button:focus-visible, #row:focus-visible, .reel:focus-visible { outline: 3px sol
 .scrim { position: absolute; inset: 0; z-index: 3; background: #0009 }
 @keyframes up { from { transform: translateY(40%); opacity: 0 } }
 @keyframes in { from { opacity: 0; transform: translateY(10px) } }
+/* What we saw: the measured border lines over the card, and a front/back switch */
+.lines { position: relative } .lines svg + svg { position: absolute; inset: 0; border-radius: 0; overflow: visible } .lines svg + svg path { stroke: #fff; stroke-width: 9 } .lines svg + svg { filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000) }
+.links { display: flex; justify-content: space-around; gap: 12px }
+.phone .flip { display: flex } .phone .flip button { padding: 0 9px; font-weight: 700 }
 /* The photo table */
 .table { position: relative; overflow: hidden; background: radial-gradient(circle at 60% 30%, #4a4f57, #24282e 70%) }
 .lay { position: absolute; width: 62%; left: 19%; top: 50%; transform: translateY(-50%) rotate(2deg); filter: drop-shadow(0 10px 14px #0008) }
@@ -78,7 +82,7 @@ button:focus-visible, #row:focus-visible, .reel:focus-visible { outline: 3px sol
 .sc .ghost { color: #fff; font-weight: 600; min-height: 44px }
 .gap { display: block; height: 54px }
 .hero { flex: 1; min-height: 0; display: grid; place-items: center; padding-bottom: 34px; animation: in .45s cubic-bezier(.2, .8, .2, 1) }
-.hero .art { width: auto; height: min(44cqh, 340px); transform: rotate(-3deg) }
+.hero > .art { width: auto; height: min(44cqh, 340px); transform: rotate(-3deg) }
 .sheet { position: relative; background: var(--sheet); color: var(--ink); border-radius: 26px 26px 0 0; padding: 22px 22px 20px; display: grid; gap: 8px; margin-top: -24px }
 .sheet.low { margin-top: 0; gap: 10px } .sheet h3 { font-size: 26px; font-weight: 800 }
 .sheet .main, .sc .ask .main { background: var(--ink); color: var(--sheet) }
@@ -110,6 +114,9 @@ button:focus-visible, #row:focus-visible, .reel:focus-visible { outline: 3px sol
 .dots li + li::before { content: ''; position: absolute; top: 13px; right: 50%; width: 100%; height: 2px; background: #fff8 }
 .dots .done span { background: #fff; color: #16171b } .dots .now { font-weight: 800 } .dots .now span { box-shadow: 0 0 0 5px #fff5 } .phone .dots svg { width: 16px; height: 16px; stroke-width: 3.4 }
 
+.flip { background: #0003; border-radius: 22px } .sc .flip [aria-pressed='true'] { background: #fff; color: #16171b; border-radius: 22px }
+.gauge { display: grid; gap: 8px; justify-items: center; font-weight: 700 } .gauge .lines { width: min(54cqw, 30cqh) } .sc.seen .hero { padding-bottom: 14px } .sc.seen h2 { font-size: 21px; white-space: nowrap }
+
 /* ---------- 2. Binder. Onest; white or black, cobalt for what you can press, a dot for what needs you ---------- */
 .bi { --bg: light-dark(#fff, #0e0f11); --ink: light-dark(#111317, #f2f3f5); --soft: light-dark(#5b606b, #a6abb6); --rule: light-dark(#e2e4e9, #2a2d33); --plane: light-dark(#f1f2f5, #1a1c20); --act: light-dark(#1f46e0, #9db3ff); --on: light-dark(#fff, #0a1440); --you: light-dark(#b32d00, #ff9d73); --ok: light-dark(#146c3b, #79d6a0); position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); font: 15px/1.42 Onest, system-ui, sans-serif }
 .scrolly { flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px 16px; display: flex; flex-direction: column; gap: 14px } .scrolly > * { flex: none }
@@ -135,6 +142,9 @@ button:focus-visible, #row:focus-visible, .reel:focus-visible { outline: 3px sol
 .next h3 { font-size: 22px; margin: 2px 0 4px !important } .next .lab { margin: 0; color: var(--act); font-weight: 700 }
 .log li { display: flex; gap: 12px; align-items: center; min-height: 36px; border-bottom: 1px solid var(--rule); color: var(--soft) } .log b { flex: 1; font-weight: 500 } .log .done { color: var(--ink) } .log .now { color: var(--ink) } .log .now b { font-weight: 700 } .log span { width: 20px; display: grid; place-items: center } .log .now span::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--act) } .phone .log svg { width: 18px; height: 18px; color: var(--act) }
 
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 14% } .likely { font-size: 24px; font-weight: 700; letter-spacing: -.02em } .phone .inline { color: var(--act); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; margin: -11px 0; min-width: 44px; text-align: left }
+.chances { display: grid; gap: 6px } .chances li { display: grid; grid-template-columns: 52px 1fr 40px; align-items: center; gap: 8px } .chances b { text-align: right } .track { height: 12px; background: var(--plane); border-radius: 3px } .track i { display: block; height: 100%; border-radius: 3px; background: var(--act) }
+
 /* ---------- 3. Ticket. Archivo, wide for money; today's green as the ground, white paper, coral for your move ---------- */
 /* .roll scrolls, so the confirm step stays at the foot of the screen */
 .ti { --ground: light-dark(#0f5b4a, #06231c); --paper: light-dark(#fff, #16302a); --ink: light-dark(#10201c, #eef6f3); --soft: light-dark(#4f625c, #a9bfb8); --rule: light-dark(#b9c9c3, #41615a); --tint: light-dark(#e3f2ed, #1e4239); --coral: #ff8066; position: absolute; inset: 0; background: var(--ground); color: #fff; font: 16px/1.42 Archivo, system-ui, sans-serif }
@@ -157,5 +167,9 @@ button:focus-visible, #row:focus-visible, .reel:focus-visible { outline: 3px sol
 .row { display: flex; justify-content: space-between; align-items: start } .row .mini { width: 64px }
 .stamps { margin-top: 14px !important } .stamps li { display: flex; align-items: center; gap: 12px; min-height: 46px; color: var(--soft) } .stamps b { flex: 1; font-weight: 500 } .ring { width: 34px; height: 34px; border-radius: 50%; border: 2px dashed var(--rule); display: grid; place-items: center } .stamps .done { color: var(--ink) } .stamps .done .ring { border: 3px double light-dark(#0f5b4a, #8fdcc5); color: light-dark(#0f5b4a, #8fdcc5); transform: rotate(-12deg) } .stamps .now { color: var(--ink) } .stamps .now b { font-weight: 800 } .stamps .now .ring { border: 3px solid var(--coral) } .phone .stamps svg { width: 18px; height: 18px; stroke-width: 3.2 }
 .who { justify-self: start; font-weight: 700; padding: 3px 10px !important; border-radius: 4px; background: var(--tint) } .mine .who { background: var(--coral); color: #2a0d06 }
+
+#ticket .links { justify-content: start; gap: 24px }
+.exam { display: grid; grid-template-columns: 50% 1fr; gap: 20px; align-items: center } .ratio { font-size: 26px; font-weight: 800; font-stretch: 112%; line-height: 1.1; margin-bottom: 10px !important } .exam .flip { margin-bottom: 12px; border-radius: 6px; background: var(--tint) } .exam .flip button { flex: 1; padding: 0 6px } .exam .flip [aria-pressed='true'] { background: var(--ink); color: var(--paper); border-radius: 6px }
+.found { margin: 14px 0 10px !important } .found li { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0 !important } .phone .found b { font-size: 16px; text-align: right } .found span { color: var(--soft) }
 
 @media (prefers-reduced-motion: reduce) { .phone *, #row { animation: none !important; transition: none !important; scroll-behavior: auto !important } }

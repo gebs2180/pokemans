@@ -10,8 +10,8 @@ const RUNGS = [
 ]
 const SURE = 'Less sure, because the photos leave its condition less certain and there are only a few recent sales.'
 const SALES = 'at least 3 sales, 90 days'
-const SCREENS = [['home', 'Home'], ['photos', 'Photos'], ['offer', 'Offer'], ['why', 'Price'], ['deal', 'Sale']]
-const fresh = () => ({ screen: 'home', shot: 'front', ask: null, posted: false, step: 'ship', grade: 9, card: 0, filter: 'all', open: false })
+const SCREENS = [['home', 'Home'], ['photos', 'Photos'], ['seen', 'Grade'], ['offer', 'Offer'], ['why', 'Price'], ['deal', 'Sale']]
+const fresh = () => ({ screen: 'home', shot: 'front', ask: null, posted: false, step: 'ship', grade: 9, side: 'front', card: 0, filter: 'all', open: false })
 const state = { showcase: fresh(), binder: fresh(), ticket: fresh() }
 
 const I = {
@@ -68,9 +68,18 @@ const SHOTS = {
 }
 const CHECKS = ['Whole card in the frame', 'In focus', 'No glare']
 const photo = (s, cls = '') => `<div class="table ${cls} ${s.shot}"><div class="lay">${s.shot === 'front' || s.shot === 'blurry' ? art('lynx') : s.shot === 'back' ? back() : art('lynx')}</div></div>`
-const snap = (s) => s.shot === 'done' ? btn('See the offer', 'go', 'offer', 'main') : btn(s.shot === 'blurry' ? 'Retake' : 'Take photo', 'snap', '', 'main shutter')
+const snap = (s) => s.shot === 'done' ? btn('See what we saw', 'go', 'seen', 'main') : btn(s.shot === 'blurry' ? 'Retake' : 'Take photo', 'snap', '', 'main shutter')
 const posted = (s) => `<p class="ok" role="status">Posted. Waiting for a buyer, until Jan 16. We email you if one takes it.</p>${sim('a buyer accepts', 'go', 'deal')}`
 const sell = (s) => s.posted ? posted(s) : btn(`Sell for ${$(PRICE)}`, 'ask', 'sell', 'main')
+
+/** What our photos show, as the app words it: a range and never a provider's grade. The lines are drawn where the borders were measured. */
+const SIDES = {
+  front: { lr: '53/47', tb: '51/49', x: [36, 598], y: [35, 847] },
+  back: { lr: '49/51', tb: '53/47', x: [33, 595], y: [36, 848] },
+}
+const NOT_A_GRADE = "Our estimate from your photos, not a grade. An offer's price stays the same whatever grade the card gets."
+const measured = (side) => `<div class="lines">${side === 'back' ? back() : art('lynx')}<svg class="art" viewBox="0 0 630 880" aria-hidden="true">${SIDES[side].x.map((x) => `<path d="M${x} 0V880"/>`).join('')}${SIDES[side].y.map((y) => `<path d="M0 ${y}H630"/>`).join('')}</svg></div>`
+const flip = (s) => `<div class="flip" role="group" aria-label="Side">${['front', 'back'].map((v) => btn(v === 'front' ? 'Front' : 'Back', 'side', v, '', `aria-pressed="${s.side === v}"`)).join('')}</div>`
 
 /* ---------- 1. Showcase: the card never leaves the screen; everything else slides over it ---------- */
 const showcase = {
@@ -85,9 +94,15 @@ const showcase = {
     return `<div class="sc cam">${photo(s, 'full')}<header>${btn(I.back, 'go', 'home', 'round', 'aria-label="Back"')}<h2 tabindex="-1">${x.title}</h2><span class="count">${x.n} of 2</span></header>
       <div class="frame ${s.shot}" aria-hidden="true"></div><div class="tray"><p class="hint ${s.shot}" role="status">${x.hint}</p>${snap(s)}${s.shot === 'done' ? '' : btn('Choose photos', 'noop', '', 'ghost')}</div></div>`
   },
+  seen(s) {
+    const m = SIDES[s.side]
+    return `<div class="sc hue-ember seen"><header>${btn(I.back, 'go', 'home', 'round', 'aria-label="Back"')}<h2 tabindex="-1">What we saw</h2>${flip(s)}</header>
+      <div class="hero"><div class="gauge"><span>${m.lr} left-right, ${m.tb} top-bottom</span>${measured(s.side)}</div></div>
+      <section class="sheet low"><p class="lab">Likely grade</p><h3>PSA 8–10, most likely 9</h3><p>Holding it back: <b>corners</b>. Centering allows up to a <b>PSA 10</b>.</p>${btn('See your offer', 'go', 'offer', 'main')}<p class="fine">${NOT_A_GRADE}</p></section></div>`
+  },
   offer(s) {
     return `<div class="sc hue-ember"><header>${btn(I.back, 'go', 'home', 'round', 'aria-label="Back"')}</header><div class="hero">${art('lynx')}</div>
-      <section class="sheet"><p class="lab">Firm offer for Emberlynx</p><h2 class="price" tabindex="-1">${$(PRICE)}</h2><p class="firm">Final. No re-grade on arrival.</p>${sell(s)}${btn('Why this price', 'go', 'why', 'text')}
+      <section class="sheet"><p class="lab">Firm offer for Emberlynx</p><h2 class="price" tabindex="-1">${$(PRICE)}</h2><p class="firm">Final. No re-grade on arrival.</p>${sell(s)}<div class="links">${btn('What we saw', 'go', 'seen', 'text')}${btn('Why this price', 'go', 'why', 'text')}</div>
       <p class="fine">Good until Jan 9. The buyer pays you directly, not us, within 7 days of the card arriving as shown.</p></section>${ask(s)}</div>`
   },
   why(s) {
@@ -126,10 +141,19 @@ const binder = {
       <ul class="checks">${CHECKS.map((c, i) => `<li class="${x.checks[i] === 1 ? 'yes' : x.checks[i] === -1 ? 'no' : ''}"><span>${x.checks[i] === 1 ? I.check : x.checks[i] === -1 ? I.cross : ''}</span>${c}</li>`).join('')}</ul>
       <p class="hint ${s.shot}" role="status">${x.hint}</p></div><div class="foot">${snap(s)}${s.shot === 'done' ? '' : btn('Choose photos', 'noop', '', 'second')}</div>${tabs('photos')}</div>`
   },
+  seen(s) {
+    const rows = ['front', 'back'].map((k) => `<tr><th scope="row">${k === 'front' ? 'Front' : 'Back'}</th><td>${SIDES[k].lr}</td><td>${SIDES[k].tb}</td></tr>`).join('')
+    return `<div class="bi"><div class="scrolly"><header>${btn(I.back, 'go', 'home', 'round', 'aria-label="Back"')}<h2 tabindex="-1">What we saw</h2></header>
+      <div class="two">${measured('front')}${measured('back')}</div>
+      <div><p class="lab">Likely grade</p><p class="likely">PSA 8–10, most likely 9</p></div>
+      <ul class="chances" aria-label="Chance of each grade">${RUNGS.map((x) => `<li><span>PSA ${x.g}</span><span class="track"><i style="width:${x.p * 2}%"></i></span><b>${x.p}%</b></li>`).join('')}</ul>
+      <dl class="facts"><div><dt>Holding it back</dt><dd>Corners</dd></div><div><dt>Centering allows up to</dt><dd>PSA 10</dd></div></dl>
+      <table><thead><tr><th>Centering</th><th>Left-right</th><th>Top-bottom</th></tr></thead><tbody>${rows}</tbody></table><p class="fine">${NOT_A_GRADE}</p></div><div class="foot">${btn('See your offer', 'go', 'offer', 'main')}</div>${tabs('home')}</div>`
+  },
   offer(s) {
     return `<div class="bi"><div class="scrolly"><header>${btn(I.back, 'go', 'home', 'round', 'aria-label="Back"')}<h2 tabindex="-1">Emberlynx</h2></header>
       <div class="top"><div class="pic">${art('lynx')}</div><div><p class="muted">Ashen Coast 084/132, holo</p><p class="lab">Firm offer</p><p class="price">${$(PRICE)}</p><p class="firm">Final. No re-grade on arrival.</p></div></div>
-      <dl class="facts"><div><dt>Good until</dt><dd>Jan 9</dd></div><div><dt>Likely grade</dt><dd>PSA 8–10</dd></div><div><dt>You're paid by</dt><dd>Venmo, by the buyer</dd></div><div><dt>Paid within</dt><dd>7 days of arriving</dd></div></dl>
+      <dl class="facts"><div><dt>Good until</dt><dd>Jan 9</dd></div><div><dt>Likely grade</dt><dd>${btn('PSA 8–10', 'go', 'seen', 'inline')}</dd></div><div><dt>You're paid by</dt><dd>Venmo, by the buyer</dd></div><div><dt>Paid within</dt><dd>7 days of arriving</dd></div></dl>
       <button type="button" class="peek" data-act="go" data-v="why"><span>Why this price</span>${mekko(s, 74, false)}<small>Each block is a grade: its chance times its worth</small></button></div><div class="foot">${sell(s)}</div>${tabs('home')}${ask(s)}</div>`
   },
   why(s) {
@@ -171,10 +195,16 @@ const ticket = {
     return `<div class="ti"><div class="roll"><header>${btn(I.back, 'go', 'home', 'round', 'aria-label="Back"')}<h2 tabindex="-1">New card</h2><span class="count">${x.n} of 2</span></header>
       <article class="tk grow"><div class="body"><h3 class="big">${s.shot === 'done' ? 'Both photos passed' : s.shot === 'back' ? 'Photograph the back' : 'Photograph the front'}</h3>${photo(s)}<p class="hint ${s.shot}" role="status">${x.hint}</p></div><div class="stub">${snap(s)}${s.shot === 'done' ? '' : btn('Choose photos', 'noop', '', 'text')}</div></article></div></div>`
   },
+  seen(s) {
+    const m = SIDES[s.side]
+    return `<div class="ti"><div class="roll"><header>${btn(I.back, 'go', 'home', 'round', 'aria-label="Back"')}<h2 tabindex="-1">What we saw</h2></header>
+      <article class="tk grow"><div class="body"><div class="exam">${measured(s.side)}<div>${flip(s)}<p class="lab">Left-right</p><p class="ratio">${m.lr}</p><p class="lab">Top-bottom</p><p class="ratio">${m.tb}</p></div></div>
+      <ul class="bill found"><li><span>Centering</span><b>Allows up to a PSA 10</b></li><li><span>Corners</span><b>Holding it back</b></li><li><span>Likely grade</span><b>PSA 8–10, most likely 9</b></li></ul><p class="fine">${NOT_A_GRADE}</p></div><div class="stub">${btn('See your offer', 'go', 'offer', 'main')}</div></article></div></div>`
+  },
   offer(s) {
     return `<div class="ti"><div class="roll"><header>${btn(I.back, 'go', 'home', 'round', 'aria-label="Back"')}<h2 tabindex="-1">Your offer</h2></header>
       <article class="tk grow"><div class="body">${crop('lynx')}<h3>Emberlynx</h3><p class="muted">Ashen Coast 084/132, holo</p><p class="lab">Firm offer</p><p class="price huge">${$(PRICE)}</p><p class="firm">Final. No re-grade on arrival.</p>
-      <ul class="terms"><li>Good until Jan 9</li><li>The buyer pays you directly, not us, by Venmo</li><li>Within 7 days of the card arriving as shown</li></ul>${btn('Why this price', 'go', 'why', 'text')}</div><div class="stub">${sell(s)}</div></article></div>${ask(s)}</div>`
+      <ul class="terms"><li>Good until Jan 9</li><li>The buyer pays you directly, not us, by Venmo</li><li>Within 7 days of the card arriving as shown</li></ul><div class="links">${btn('What we saw', 'go', 'seen', 'text')}${btn('Why this price', 'go', 'why', 'text')}</div></div><div class="stub">${sell(s)}</div></article></div>${ask(s)}</div>`
   },
   why(s) {
     return `<div class="ti"><div class="roll"><header>${btn(I.back, 'go', 'offer', 'round', 'aria-label="Back to the offer"')}<h2 tabindex="-1">Why this price</h2></header>
@@ -193,7 +223,7 @@ const ticket = {
 /* ---------- Running them ---------- */
 const DIRS = { showcase, binder, ticket }
 // Attributes are matched to these words rather than used as they are, so no text from the page can become markup.
-const WORDS = ['showcase', 'binder', 'ticket', 'home', 'photos', 'offer', 'why', 'deal', 'all', 'you', 'wait', 'done', 'sell', 'ship', 'shipped', 'arrived', 'paid', 'unpaid', '0', '1', '2', '3', '4', '5', '7', '8', '9', '10']
+const WORDS = ['showcase', 'binder', 'ticket', 'home', 'photos', 'seen', 'front', 'back', 'offer', 'why', 'deal', 'all', 'you', 'wait', 'done', 'sell', 'ship', 'shipped', 'arrived', 'paid', 'unpaid', '0', '1', '2', '3', '4', '5', '7', '8', '9', '10']
 const known = (word) => WORDS.find((w) => w === word) ?? ''
 function draw(d, focus) {
   const el = document.getElementById(d), s = state[d]
@@ -223,6 +253,7 @@ document.addEventListener('click', (e) => {
   if (act === 'go') { setScreen(d, v); focus = true }
   if (act === 'card') { if (+v === s.card) { const c = cards(s)[s.card]; if (c.cta) { setScreen(d, c.go); focus = true } } else s.card = +v }
   if (act === 'grade') s.grade = +v
+  if (act === 'side') s.side = v
   if (act === 'filter') s.filter = v
   if (act === 'step') { s.step = v; focus = true }
   if (act === 'snap') { s.shot = { front: 'blurry', blurry: 'back', back: 'done' }[s.shot]; focus = { act: 'snap', v: '' } }
