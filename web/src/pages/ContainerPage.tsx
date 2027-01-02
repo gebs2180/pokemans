@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { apiPath, deadlineText, useApi, type CardStatus, type CardView, type ContainerDetail, type Me, type ReportView } from '../api'
 import { CardPicture } from '../CardPicture'
+import { OfferPrice } from '../OfferPrice'
 import { safeHref } from '../safeHref'
 import { Chip, EmptyState, Field, LoadError, Loading, NotFound, PageError, StageChip } from '../ui'
 import { useFormError } from '../useFormError'
@@ -185,6 +186,7 @@ export function ContainerView({
               </div>
               {card.lot && <span className="muted">lot of {card.quantity}</span>}
               {status?.identity && <div className="muted small">{status.identity}</div>}
+              {deadline && status && <OfferPrice offer={status.offer} />}
               {deadline && <div className="small">{deadline}</div>}
             </li>
           )
