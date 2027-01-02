@@ -1,4 +1,4 @@
-import { expect, type Browser, type Page, type TestInfo } from '@playwright/test'
+import { expect, type Browser, type Locator, type Page, type TestInfo } from '@playwright/test'
 
 /** A browser of its own for one person, at the project's viewport, signed in through the mock issuer. */
 export async function signIn(browser: Browser, testInfo: TestInfo, email: string, path = '/'): Promise<Page> {
@@ -75,4 +75,19 @@ export async function expectNoSideScroll(page: Page) {
   if (!page.viewportSize() || page.viewportSize()!.width > 500) return
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(overflow, `${page.url()} scrolls sideways by ${overflow}px`).toBeLessThanOrEqual(0)
+}
+
+/** No figure or word in the table runs past its box, where it would be cut off. */
+export async function expectNothingCutOff(table: Locator) {
+  const cut = await table.evaluate((el) => {
+    const box = el.parentElement!.getBoundingClientRect()
+    return [...el.querySelectorAll('th, td')]
+      .filter((cell) => {
+        const text = document.createRange()
+        text.selectNodeContents(cell)
+        return [...text.getClientRects()].some((r) => r.width > 0 && (r.right > box.right + 1 || r.left < box.left - 1))
+      })
+      .map((cell) => cell.textContent)
+  })
+  expect(cut).toEqual([])
 }

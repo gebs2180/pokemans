@@ -1735,6 +1735,74 @@ h1[tabindex='-1']:focus {
   text-align: right;
 }
 
+/*
+ * Where its columns don't fit, a table in here becomes a list: each row's first cell is its heading, and every other cell
+ * a line with its column's name (data-label) beside it. By the box's width in letters, so larger text switches sooner.
+ */
+.stacks {
+  container-type: inline-size;
+}
+
+@container (max-width: 24rem) {
+  .stacks .table,
+  .stacks tbody,
+  .stacks tfoot {
+    display: block;
+  }
+
+  .stacks thead,
+  .stacks td:empty {
+    display: none;
+  }
+
+  .stacks tr {
+    display: block;
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--color-line);
+  }
+
+  /* A value too long to sit beside its name goes under it, whole. */
+  .stacks .table td,
+  .stacks .table th {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    column-gap: var(--space-3);
+    padding: 2px 0;
+    border: 0;
+    text-align: right;
+  }
+
+  .stacks .table td:first-child {
+    justify-content: flex-start;
+    font-weight: 600;
+  }
+
+  .stacks td[data-label]::before {
+    content: attr(data-label);
+    margin-right: auto;
+    color: var(--color-muted);
+    text-align: left;
+  }
+
+  /* The heading reads as one: "If it's a PSA 10". */
+  .stacks .table td:first-child {
+    column-gap: 0.3em;
+  }
+
+  .stacks td[data-label]:first-child::before {
+    margin-right: 0;
+  }
+
+  .stacks .slip-total {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    border-top: 2px solid var(--color-border-strong);
+    border-bottom: 0;
+  }
+}
+
 /* The chance of each grade as one bar. The paler steps can't carry text, so the legend below does. */
 .chance {
   margin: var(--space-3) 0;

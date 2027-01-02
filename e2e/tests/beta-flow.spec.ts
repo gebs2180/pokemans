@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page, type TestInfo } from '@playwright/test'
-import { cardPhoto, daysAgo, dollars, expectNoSideScroll, signIn } from './helpers'
+import { cardPhoto, daysAgo, dollars, expectNoSideScroll, expectNothingCutOff, signIn } from './helpers'
 
 // The closed beta's whole flow, as the admin, a collector and a buyer, each in their own browser at the project's
 // viewport: invites, seller terms, a collection, a card and its photos, identity, condition and comps (CSV), an offer,
@@ -140,8 +140,11 @@ async function sellACard(browser: Browser, testInfo: TestInfo, admin: Page, card
   // The card itself leads the page, above its price.
   await expect(collector.getByTestId('card-hero')).toBeVisible()
   await collector.locator('summary', { hasText: 'How we priced it' }).click()
-  await expect(collector.getByRole('columnheader', { name: 'Recently sold for' })).toBeVisible()
-  await expect(collector.getByRole('row', { name: /^PSA 9 / })).toContainText(/\$1\d\d\.\d\d \(at least \d+ sales, 90 days\)/) // 3 sales a run; the phone and desktop runs share a database
+  await expect(collector.getByRole('row', { name: /PSA 9 / })).toContainText(/\$1\d\d\.\d\d \(at least \d+ sales, 90 days\)/) // 3 sales a run; the phone and desktop runs share a database
+  // A phone names each figure beside it; a wider page does in the column's heading.
+  const ladder = collector.getByRole('table')
+  await expect(ladder.getByRole('columnheader', { name: 'Recently sold for' })).toHaveCount(testInfo.project.name === 'phone' ? 0 : 1)
+  await expectNothingCutOff(ladder)
   await expectNoSideScroll(collector)
   const sell = collector.getByRole('button', { name: /^sell for \$/i })
   const price = dollars(await sell.innerText())
