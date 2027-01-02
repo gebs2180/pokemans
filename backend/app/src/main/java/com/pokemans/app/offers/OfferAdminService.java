@@ -30,7 +30,10 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 class OfferAdminService {
 
-    /** @param byUserId the admin who did it; by is their email, when the identity provider shared one */
+    /**
+     * @param byUserId the admin who did it; by is their email, when the identity provider shared one. Both null when nobody
+     *                 did: the offer lapsed by itself ({@link CardOfferVoid#lapsed})
+     */
     record Undo(String reason, Instant at, UUID byUserId, String by) {
     }
 
@@ -256,10 +259,15 @@ class OfferAdminService {
             views.add(new Offer(o.getId(), o.getOrgId(), directory.orgName(o.getOrgId()), o.getCardItemId(),
                     ListingViews.card(OfferService.inputs(o)), o.getPrice(), o.getFmv(), o.getConfidence(), o.getCreatedAt(),
                     o.getExpiresAt(), !o.getExpiresAt().isAfter(now),
-                    v == null ? null : new Undo(v.getReason(), v.getCreatedAt(), v.getVoidedBy(), directory.email(v.getVoidedBy())),
+                    v == null ? null : undone(v),
                     l == null ? null : listing(l, history.getOrDefault(l.getId(), List.of()), now)));
         }
         return views;
+    }
+
+    private Undo undone(CardOfferVoid v) {
+        UUID by = v.lapsed() ? null : v.getVoidedBy();
+        return new Undo(v.getReason(), v.getCreatedAt(), by, by == null ? null : directory.email(by));
     }
 
     private Listing listing(SaleListing l, List<ListingEvent> history, Instant now) {
