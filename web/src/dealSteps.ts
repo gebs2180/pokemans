@@ -27,8 +27,10 @@ export function dealSteps({
 }): Step[] {
   const shipped = !!progress?.shippedAt || (!!progress && progress.stage !== 'SOLD')
   const arrived = !!progress?.arrivedAt
-  const paid = !!progress?.paidAt || !!progress?.confirmedAt
   const seller = who === 'seller'
+  // Only the seller's word says the money came: to them, a buyer who recorded paying has just said so.
+  const unconfirmed = seller && !!progress?.paidAt && !progress.confirmedAt
+  const paid = !unconfirmed && (!!progress?.paidAt || !!progress?.confirmedAt)
 
   const raw: (Omit<Step, 'state'> & { done: boolean })[] = []
   const add = (done: boolean, key: string, title: string, detail?: string) => raw.push({ done, key, title, detail })
@@ -58,9 +60,11 @@ export function dealSteps({
       ? seller
         ? 'Buyer paid you'
         : 'You paid the seller'
-      : seller
-        ? `Buyer pays you within ${payWithin}`
-        : `You pay the seller within ${payWithin}`,
+      : unconfirmed
+        ? 'Buyer says they paid you'
+        : seller
+          ? `Buyer pays you within ${payWithin}`
+          : `You pay the seller within ${payWithin}`,
     progress?.confirmedAt
       ? `${date(progress.confirmedAt)}, confirmed`
       : progress?.paidAt

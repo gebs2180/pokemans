@@ -49,10 +49,17 @@ describe('dealSteps', () => {
   it('is all done once paid, and still counts the label when the shipped label is gone', () => {
     const paid = run({
       label: null,
-      progress: progress({ stage: 'PAID', shippedAt: 'x', arrivedAt: '2026-11-07T12:00:00Z', paidAt: '2026-11-08T12:00:00Z' } as Partial<DealProgress>),
+      progress: progress({ stage: 'PAID', shippedAt: 'x', arrivedAt: '2026-11-07T12:00:00Z', paidAt: '2026-11-08T12:00:00Z', confirmedAt: '2026-11-09T12:00:00Z' } as Partial<DealProgress>),
     })
     expect(paid.every((s) => s.state === 'done')).toBe(true)
     expect(paid[4].title).toBe('Buyer paid you')
+  })
+
+  it("doesn't tell the seller they were paid on the buyer's word alone", () => {
+    const said = progress({ stage: 'PAID', shippedAt: 'x', arrivedAt: '2026-11-07T12:00:00Z', paidAt: '2026-11-08T12:00:00Z' } as Partial<DealProgress>)
+    const seller = run({ progress: said })[4]
+    expect(seller).toMatchObject({ title: 'Buyer says they paid you', detail: 'Nov 8', state: 'current' })
+    expect(run({ who: 'buyer', progress: said })[4]).toMatchObject({ title: 'You paid the seller', detail: 'Nov 8', state: 'done' })
   })
 
   it('speaks to the buyer in the buyer view', () => {
