@@ -1417,6 +1417,68 @@ class OffersFlowTest {
         }
     }
 
+    /** Each state of the payment, in the list and the card's own status, with the words and the home item that go with it. */
+    @Test
+    void theStatusSaysWhatIsSaidAboutThePayment() throws Exception {
+        String listingId = postedCard("Said paid", 400);
+        String card = jdbc.queryForObject("select card_item_id::text from sale_listing where id = ?::uuid", String.class, listingId);
+        payment(card, null, null, false);
+        JwtRequestPostProcessor buyer = buyer("Saying Buyer");
+        address(lastBuyerOrg, buyer, "Saying Buyer");
+        String mine = "/api/orgs/" + orgId + "/listings/" + listingId;
+        String deal = "/api/orgs/" + lastBuyerOrg + "/deals/" + listingId;
+        api.postJson(accept(lastBuyerOrg, listingId), "", buyer).andExpect(status().isOk());
+        shipped(listingId);
+        api.postJson(deal + "/received", "{}", buyer).andExpect(status().isCreated());
+        payment(card, null, null, false);
+
+        // Unpaid, they told us, and only then the buyer recorded paying: it's the seller's to answer, as the page says.
+        api.postJson(mine + "/dispute", "{\"note\":\"nothing yet\"}", seller).andExpect(status().isOk());
+        payment(card, null, null, false);
+        api.postJson(deal + "/paid", "{\"pricePaid\":1,\"note\":\"agreed\"}", buyer).andExpect(status().isCreated());
+        payment(card, "BUYER_SAYS_PAID", "The buyer says they paid you", true);
+
+        // We close that, and they still haven't got it: now it's with us.
+        String resolve = "/api/admin/deals/" + listingId + "/resolve";
+        api.postJson(resolve, "{\"reason\":\"They say it's on its way\"}", api.admin()).andExpect(status().isOk());
+        payment(card, "BUYER_SAYS_PAID", "The buyer says they paid you", true);
+        api.postJson(mine + "/dispute", "{\"note\":\"still nothing\"}", seller).andExpect(status().isOk());
+        payment(card, "WITH_US", "You told us you haven't been paid", false);
+
+        api.postJson(mine + "/payment-confirmed", "", seller).andExpect(status().isOk());
+        payment(card, "CONFIRMED", "Paid. Nothing more to do.", false);
+    }
+
+    @Test
+    void aReturnedCardSaysNothingAboutPayment() throws Exception {
+        String listingId = postedCard("Paid then returned", 400);
+        String card = jdbc.queryForObject("select card_item_id::text from sale_listing where id = ?::uuid", String.class, listingId);
+        JwtRequestPostProcessor buyer = buyer("Returning Payer");
+        address(lastBuyerOrg, buyer, "Returning Payer");
+        api.postJson(accept(lastBuyerOrg, listingId), "", buyer).andExpect(status().isOk());
+        shipped(listingId);
+        api.postJson("/api/orgs/" + orgId + "/listings/" + listingId + "/payment-confirmed", "", seller).andExpect(status().isOk());
+        payment(card, "CONFIRMED", "Paid. Nothing more to do.", false);
+        api.postJson("/api/orgs/" + lastBuyerOrg + "/deals/" + listingId + "/returned", "{\"reason\":\"DOES_NOT_MATCH_PHOTOS\",\"note\":\"a crease\"}", buyer)
+                .andExpect(status().isCreated());
+        payment(card, null, null, false);
+    }
+
+    /** @param words how nextStep starts, or null not to check it; @param asked whether home asks the seller to check the payment */
+    private void payment(String card, String expected, String words, boolean asked) throws Exception {
+        List<java.util.Map<String, Object>> listed = JsonPath.read(listedStatus(), "$[?(@.cardId == '" + card + "')]");
+        java.util.Map<String, Object> own = JsonPath.read(api.get("/api/orgs/" + orgId + "/cards/" + card + "/status", seller)
+                .andReturn().getResponse().getContentAsString(), "$");
+        for (java.util.Map<String, Object> status : List.of(listed.getFirst(), own)) {
+            assertThat(status).containsEntry("payment", expected);
+            if (words != null) {
+                assertThat((String) status.get("nextStep")).startsWith(words);
+                assertThat(status).containsEntry("stage", "PAID").containsEntry("sellersWord", asked);
+            }
+        }
+        assertThat(JsonPath.<List<String>>read(needs(), "$[?(@.cardId == '" + card + "')].need").contains("PAYMENT_CHECK")).isEqualTo(asked);
+    }
+
     /** The card's sale in the collection's list, which has to be the one in its own status. */
     private java.util.Map<String, Object> saleInLists(String card) throws Exception {
         List<java.util.Map<String, Object>> listed = JsonPath.read(listedStatus(), "$[?(@.cardId == '" + card + "')].sale");

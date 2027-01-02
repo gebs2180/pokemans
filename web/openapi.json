@@ -712,6 +712,10 @@
           "offer" : {
             "$ref" : "#/components/schemas/CardStatusServiceLiveOffer"
           },
+          "payment" : {
+            "enum" : [ "BUYER_SAYS_PAID", "WITH_US", "CONFIRMED" ],
+            "type" : "string"
+          },
           "sale" : {
             "$ref" : "#/components/schemas/CardStatusServiceSalePrice"
           },
@@ -727,7 +731,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "canOffer", "cardId", "condition", "deadline", "identity", "nextStep", "offer", "sale", "sellersWord", "stage", "waitingSince" ]
+        "required" : [ "canOffer", "cardId", "condition", "deadline", "identity", "nextStep", "offer", "payment", "sale", "sellersWord", "stage", "waitingSince" ]
       },
       "CardStatusServiceLiveOffer" : {
         "properties" : {
