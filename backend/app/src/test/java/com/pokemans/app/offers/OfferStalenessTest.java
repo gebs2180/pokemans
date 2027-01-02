@@ -84,6 +84,16 @@ class OfferStalenessTest {
                 .andExpect(status().isCreated());
     }
 
+    /** The row keeps whose tap found it out, but the admin isn't told that the seller or buyer voided the offer. */
+    private void voidedByNobody(Posted card) throws Exception {
+        api.get("/api/admin/offers", api.admin())
+                .andExpect(jsonPath("$[?(@.offerId=='" + card.offerId() + "')].voided.reason").value(OfferService.PRICE_CHANGED))
+                .andExpect(jsonPath("$[?(@.offerId=='" + card.offerId() + "')].voided.byUserId", everyItem(nullValue())))
+                .andExpect(jsonPath("$[?(@.offerId=='" + card.offerId() + "')].voided.by", everyItem(nullValue())));
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+                "select voided_by is not null from card_offer_void where offer_id = ?::uuid", Boolean.class, card.offerId())).isTrue();
+    }
+
     /** Eight fresh PSA 9 and 10 sales at three times the test ladder's prices, then a refresh: the offer's price jumps. */
     private void priceJumps(String catalog) throws Exception {
         for (int grade : new int[] {9, 10}) {
@@ -181,6 +191,7 @@ class OfferStalenessTest {
         api.get(sale(seller, card), seller.who())
                 .andExpect(jsonPath("$.listing").value(nullValue()))
                 .andExpect(jsonPath("$.offer.voided.reason").value(OfferService.PRICE_CHANGED));
+        voidedByNobody(card);
         // The offer row is untouched; the void is its own row, which commits although the post was refused.
         org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
                 "select count(*) from card_offer_void where offer_id = ?::uuid", Integer.class, card.offerId())).isEqualTo(1);
@@ -211,6 +222,7 @@ class OfferStalenessTest {
         api.get(sale(seller, card), seller.who())
                 .andExpect(jsonPath("$.listing.status").value("VOIDED"))
                 .andExpect(jsonPath("$.offer.voided.reason").value(OfferService.PRICE_CHANGED));
+        voidedByNobody(card);
         org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
                 "select count(*) from listing_event where listing_id = ?::uuid and type = 'VOIDED' and note = ?", Integer.class,
                 UUID.fromString(card.listingId()), OfferService.PRICE_CHANGED)).isEqualTo(1);

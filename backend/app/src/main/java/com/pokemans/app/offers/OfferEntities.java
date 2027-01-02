@@ -466,6 +466,15 @@ class CardOfferVoid extends AssignedIdEntity<UUID> {
         return v;
     }
 
+    /**
+     * The offer no longer stood when someone went to post or take it, so the check voided it: {@code voidedBy} is the seller
+     * or buyer whose tap ran that check, and it wasn't their doing. Rows from before both prices were kept are known by their
+     * reason.
+     */
+    boolean lapsed() {
+        return repricedWas != null || OfferService.PRICE_CHANGED.equals(reason);
+    }
+
     BigDecimal getRepricedWas() {
         return repricedWas;
     }
