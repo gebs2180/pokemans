@@ -60,7 +60,7 @@ function App() {
         )}
       </header>
 
-      {error && <p className="error" role="alert">Login error: {error.message}</p>}
+      {error && <p className="error" role="alert">We couldn't log you in. Try again. ({error.message})</p>}
       {isLoading && <Loading />}
 
       {!isLoading && !isAuthenticated && location.pathname === '/how-it-works' && (

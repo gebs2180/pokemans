@@ -266,7 +266,14 @@ export function OfferPanel({
                         Ships from {address.name}, {address.street1}
                         {address.street2 && ` ${address.street2}`}, {address.city}, {address.state} {address.zip}.
                         {address.paymentMethod && ` Paid by ${PAYMENT_METHOD[address.paymentMethod]}: ${address.paymentHandle}.`}{' '}
-                        <button className="link" onClick={() => setEditingAddress(true)}>
+                        <button
+                          className="link"
+                          onClick={() => {
+                            // The address is part of what's being confirmed.
+                            setConfirming(null)
+                            setEditingAddress(true)
+                          }}
+                        >
                           Change
                         </button>
                       </p>
@@ -281,7 +288,7 @@ export function OfferPanel({
                           <div className="actions">
                             <button
                               onClick={() => act('POST', apiPath`/api/orgs/${orgId}/cards/${cardId}/listings`, { offerId: offer.id })}
-                              disabled={busy}
+                              disabled={busy || !shipFrom}
                               aria-busy={busy}
                             >
                               Confirm: post for {money(offer.price)}

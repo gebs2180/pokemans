@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach, beforeEach, vi } from 'vitest'
+import { newPageLoad } from '../api'
 import { resetAuth0 } from './auth0'
 
 // Pages read the offer terms' numbers from the policy; tests get the beta's (policy.test.tsx covers the loading).
@@ -17,6 +18,7 @@ vi.mock('@auth0/auth0-react', async () => {
 
 beforeEach(() => {
   resetAuth0()
+  newPageLoad()
   sessionStorage.clear()
   localStorage.clear()
 })
