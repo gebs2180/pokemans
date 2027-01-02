@@ -18,6 +18,12 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  task:
+    scheduling:
+      pool:
+        # Every @Scheduled job shared one thread by default, so the nightly price run, a slow grading call or an email outage
+        # held up all the others, "label ready" emails included. A job still never overlaps itself.
+        size: 4
   # OIDC: set SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI (e.g. https://<tenant>.us.auth0.com/)
   # and SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_AUDIENCES (the API identifier) in the environment.
   # Without an issuer the API rejects every bearer token.

@@ -44,6 +44,11 @@ class ResendClient {
         boolean retryable() {
             return retryable;
         }
+
+        /** The message without Resend's answer, for the log: the answer can quote the address, and ERROR lines go to Sentry. */
+        String kind() {
+            return getMessage().split(":", 2)[0];
+        }
     }
 
     private final RestClient http;
@@ -58,7 +63,7 @@ class ResendClient {
             throw new IllegalStateException("pokemans.notify.email.api-key (RESEND_API_KEY) must be set when NOTIFY_EMAIL_ENABLED is true");
         }
         this.http = builder.baseUrl(properties.baseUrl().toString())
-                .defaultHeader("Authorization", "Bearer " + properties.apiKey())
+                .defaultHeader("Authorization", "Bearer " + properties.apiKey().strip())
                 .build();
     }
 

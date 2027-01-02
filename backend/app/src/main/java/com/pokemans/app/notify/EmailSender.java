@@ -44,29 +44,56 @@ class EmailSender {
         int sent = 0;
         List<Claimed> due = outbox.claim(now, properties.batchSize());
         for (Claimed c : due) {
-            String untrue = noLongerTrue(c);
-            if (untrue != null) {
-                outbox.cancel(c.id(), untrue, now);
+            String providerId;
+            try {
+                providerId = send(c, now);
+            } catch (RuntimeException e) {
+                // This email can't be handled. It waits its turn again, and the rest of the batch still goes; with the
+                // database away, putting it back fails too and ends the pass. Only its kind and place are logged: the message
+                // could quote what we sent.
+                log.error("Email {} try {} couldn't be handled: {} at {}", c.dedupeKey(), c.attempts(), e.getClass().getName(),
+                        e.getStackTrace().length == 0 ? "?" : e.getStackTrace()[0]);
+                putBack(c, e);
                 continue;
             }
-            try {
-                String providerId = resend.send(new ResendClient.Message(properties.from(), c.recipientEmail(), c.subject(), c.html(), c.text(),
-                        c.id().toString()));
+            if (providerId != null) {
+                // It went, so a failure here isn't a failed try: it ends the pass, and the row is released and sent again under
+                // the same key, which Resend answers with this send.
                 outbox.sent(c.id(), providerId, Instant.now());
                 sent++;
-            } catch (ResendClient.Failure e) {
-                if (e.retryable() && c.attempts() < properties.maxAttempts()) {
-                    Instant next = Instant.now().plus(backoff(c.attempts()));
-                    outbox.retry(c.id(), e.getMessage(), next, Instant.now());
-                    log.warn("Email {} try {} failed, retrying at {}: {}", c.dedupeKey(), c.attempts(), next, e.getMessage());
-                } else {
-                    outbox.failed(c.id(), e.retryable() ? "Gave up after " + c.attempts() + " tries" : "Refused by the provider", e.getMessage(),
-                            Instant.now());
-                    log.error("Email {} failed for good after {} tries: {}", c.dedupeKey(), c.attempts(), e.getMessage());
-                }
             }
         }
         return sent;
+    }
+
+    /** Sends one email. Returns Resend's id for it, or null if it didn't go. */
+    private String send(Claimed c, Instant now) {
+        String untrue = noLongerTrue(c);
+        if (untrue != null) {
+            outbox.cancel(c.id(), untrue, now);
+            return null;
+        }
+        try {
+            return resend.send(new ResendClient.Message(properties.from(), c.recipientEmail(), c.subject(), c.html(), c.text(),
+                    c.id().toString()));
+        } catch (ResendClient.Failure e) {
+            if (e.retryable() && c.attempts() < properties.maxAttempts()) {
+                Instant next = Instant.now().plus(backoff(c.attempts()));
+                outbox.retry(c.id(), e.getMessage(), next, Instant.now());
+                log.warn("Email {} try {} failed, retrying at {}: {}", c.dedupeKey(), c.attempts(), next, e.kind());
+            } else {
+                outbox.failed(c.id(), e.retryable() ? "Gave up after " + c.attempts() + " tries" : "Refused by the provider", e.getMessage(),
+                        Instant.now());
+                log.error("Email {} failed for good after {} tries: {}", c.dedupeKey(), c.attempts(), e.kind());
+            }
+            return null;
+        }
+    }
+
+    /** Tried again for as long as it takes, at the same intervals as a send: the fault is ours, and once fixed the email goes. */
+    private void putBack(Claimed c, RuntimeException e) {
+        Instant now = Instant.now();
+        outbox.retry(c.id(), e.getClass().getSimpleName(), now.plus(backoff(c.attempts())), now);
     }
 
     /**

@@ -4,6 +4,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,6 +31,8 @@ class EmailOutbox {
     record Claimed(UUID id, String dedupeKey, Template template, String recipientEmail, UUID listingId, String subject, String html,
                    String text, int attempts) {
     }
+
+    private static final List<String> KNOWN = Arrays.stream(Template.values()).map(Template::name).toList();
 
     private final JdbcClient jdbc;
 
@@ -65,16 +68,18 @@ class EmailOutbox {
 
     /**
      * Marks up to {@code limit} due emails SENDING and returns them, in one statement. Rows another worker holds are
-     * skipped, so two workers never send the same row.
+     * skipped, so two workers never send the same row. A kind this version doesn't know, queued by a newer one before a
+     * rollback, is left for the version that does.
      */
     List<Claimed> claim(Instant now, int limit) {
         return jdbc.sql("""
                         update email_message set status = 'SENDING', attempts = attempts + 1, updated_at = :now
-                        where id in (select id from email_message where status = 'PENDING' and next_attempt_at <= :now
+                        where id in (select id from email_message where status = 'PENDING' and next_attempt_at <= :now and template in (:known)
                                      order by next_attempt_at limit :limit for update skip locked)
                         returning id, dedupe_key, template, recipient_email, listing_id, subject, html_body, text_body, attempts
                         """)
                 .param("now", ts(now))
+                .param("known", KNOWN)
                 .param("limit", limit)
                 .query(EmailOutbox::claimed)
                 .list();

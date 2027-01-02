@@ -8,6 +8,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProp
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 
@@ -54,7 +55,7 @@ class NotifyConfig {
                     log.info("Queued {} offer-ready email(s)", queued);
                 }
             } catch (RuntimeException e) {
-                log.error("Offer-ready pass failed", e);
+                failed("Offer-ready pass failed", e);
             }
         }
 
@@ -63,7 +64,16 @@ class NotifyConfig {
             try {
                 sender.sendDue(Instant.now());
             } catch (RuntimeException e) {
-                log.error("Email send pass failed", e);
+                failed("Email send pass failed", e);
+            }
+        }
+
+        /** A database error can quote the row, the address included, and ERROR lines go to Sentry: then only its kind is logged. */
+        private static void failed(String what, RuntimeException e) {
+            if (e instanceof DataAccessException) {
+                log.error("{}: {}", what, e.getClass().getName());
+            } else {
+                log.error(what, e);
             }
         }
 

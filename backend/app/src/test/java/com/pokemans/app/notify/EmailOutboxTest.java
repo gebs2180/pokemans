@@ -306,6 +306,67 @@ class EmailOutboxTest {
         assertThat(jdbc.queryForObject("select status from email_message where id = ?", String.class, wasRetried.get("id"))).isEqualTo("SENT");
     }
 
+    /** One email that can't be handled used to leave its whole batch waiting, ten minutes at a time. */
+    @Test
+    void oneBadEmailDoesntHoldUpItsBatchNorDoesAKindWeDontKnow() {
+        Instant now = Instant.now();
+        drainOthers(now);
+        UUID user = UUID.randomUUID();
+        jdbc.update("insert into app_user (id, subject, email, created_at) values (?, ?, ?, now())", user, "auth0|" + user, user + "@example.com");
+        EmailContent content = EmailContent.of("Hi", List.of("Hello"), "Open", "https://beta.rawmark.app/", "Footer");
+        String bad = "TEST:" + UUID.randomUUID();
+        String unknown = "TEST:" + UUID.randomUUID();
+        String good = "TEST:" + UUID.randomUUID();
+        notifier.queue(bad, Template.NEW_LISTINGS, user, null, null, content, now.minusSeconds(3600), now);
+        notifier.queue(unknown, Template.NEW_LISTINGS, user, null, null, content, now.minusSeconds(3500), now);
+        notifier.queue(good, Template.NEW_LISTINGS, user, null, null, content, now.minusSeconds(3400), now);
+        jdbc.update("update email_message set recipient_email = null where dedupe_key = ?", bad);
+        jdbc.update("update email_message set template = 'FROM_A_NEWER_VERSION' where dedupe_key = ?", unknown);
+
+        assertThat(sender.sendDue(now)).isOne();
+
+        assertThat(statusOf(good)).isEqualTo("SENT");
+        // From before a rollback: it waits for the version that knows it.
+        assertThat(statusOf(unknown)).isEqualTo("PENDING");
+        assertThat(statusOf(bad)).isEqualTo("PENDING");
+        for (int i = 0; i < 10; i++) {
+            sender.sendDue(now.plus(Duration.ofDays(1 + i)));
+        }
+        // The fault is ours, so it's never given up on: once fixed, it goes.
+        assertThat(statusOf(bad)).isEqualTo("PENDING");
+        jdbc.update("update email_message set recipient_email = ? where dedupe_key = ?", user + "@example.com", bad);
+        sender.sendDue(now.plus(Duration.ofDays(20)));
+        assertThat(statusOf(bad)).isEqualTo("SENT");
+    }
+
+    /** Resend has it, so it can't end up as failed, whatever happens to our note of it. */
+    @Test
+    void anEmailThatWentButCouldntBeMarkedSentIsNeverFailed() {
+        Instant now = Instant.now();
+        drainOthers(now);
+        UUID user = UUID.randomUUID();
+        jdbc.update("insert into app_user (id, subject, email, created_at) values (?, ?, ?, now())", user, "auth0|" + user, user + "@example.com");
+        String key = "TEST:" + UUID.randomUUID();
+        notifier.queue(key, Template.NEW_LISTINGS, user, null, null,
+                EmailContent.of("Hi", List.of("Hello"), "Open", "https://beta.rawmark.app/", "Footer"), now.minusSeconds(3600), now);
+        jdbc.update("update email_message set attempts = 7 where dedupe_key = ?", key);
+        jdbc.execute("alter table email_message add constraint no_sent check (status <> 'SENT') not valid");
+        try {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> sender.sendDue(now)).isInstanceOf(org.springframework.dao.DataAccessException.class);
+        } finally {
+            jdbc.execute("alter table email_message drop constraint no_sent");
+        }
+        assertThat(statusOf(key)).isEqualTo("SENDING");
+
+        sender.sendDue(now.plus(EmailSender.STUCK_AFTER).plusSeconds(60));
+
+        assertThat(statusOf(key)).isEqualTo("SENT");
+    }
+
+    private String statusOf(String key) {
+        return jdbc.queryForObject("select status from email_message where dedupe_key = ?", String.class, key);
+    }
+
     /** Sends whatever other tests left due, so the next batch is this test's rows. */
     private void drainOthers(Instant now) {
         jdbc.update("update email_message set next_attempt_at = ? where status = 'PENDING' and dedupe_key not like 'TEST:%'",
