@@ -90,10 +90,11 @@ public class SellerSignup {
     private final SignupProperties properties;
     private final JdbcClient jdbc;
     private final ApplicationEventPublisher events;
+    private final AccountLock accounts;
 
     SellerSignup(SellerApplicationRepository applications, SellerDecisionRepository decisions, MembershipRepository memberships,
                  OrgRepository orgs, AppUserRepository users, CurrentUser currentUser, Consents consents,
-                 SignupProperties properties, JdbcClient jdbc, ApplicationEventPublisher events) {
+                 SignupProperties properties, JdbcClient jdbc, ApplicationEventPublisher events, AccountLock accounts) {
         this.applications = applications;
         this.decisions = decisions;
         this.memberships = memberships;
@@ -104,6 +105,7 @@ public class SellerSignup {
         this.properties = properties;
         this.jdbc = jdbc;
         this.events = events;
+        this.accounts = accounts;
     }
 
     /** Whether self-serve sign-up is switched on. */
@@ -207,6 +209,7 @@ public class SellerSignup {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The training wording has changed; reload and read it again");
         }
         UUID userId = currentUser.id();
+        accounts.lock(userId);
         if (!memberships.findByUserId(userId).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You already have an account here.");
         }

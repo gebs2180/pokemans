@@ -3,6 +3,7 @@ package com.pokemans.app.offers;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -14,15 +15,22 @@ import com.pokemans.app.TestMarket.Seller;
 import com.pokemans.app.TestcontainersConfiguration;
 import com.pokemans.app.identity.Consents;
 import com.pokemans.app.identity.SecurityProperties;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.web.servlet.MockMvc;
@@ -158,6 +166,28 @@ class StartBuyingTest {
         market.approve(buyer);
         api.get(marketOf(buyer), seller.who()).andExpect(status().isOk());
         api.get("/api/me", seller.who()).andExpect(jsonPath("$.memberships.length()").value(2));
+    }
+
+    /** A double tap on "Start buying" from a phone: one buyer org and one request, whichever way the two interleave. */
+    @Test
+    void askingToBuyTwiceAtOnceOpensOneBuyerOrg() throws Exception {
+        for (int round = 0; round < 15; round++) {
+            Seller seller = market.seller();
+            CyclicBarrier barrier = new CyclicBarrier(2);
+            Callable<Integer> ask = () -> {
+                barrier.await();
+                return mvc.perform(post("/api/me/buying").with(seller.who()).contentType(MediaType.APPLICATION_JSON)
+                        .content(body(Consents.BUYER_TERMS_VERSION))).andReturn().getResponse().getStatus();
+            };
+            List<Integer> codes = new ArrayList<>();
+            try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+                for (Future<Integer> f : pool.invokeAll(List.of(ask, ask))) {
+                    codes.add(f.get());
+                }
+            }
+            assertThat(codes).containsExactlyInAnyOrder(201, 409);
+            api.get("/api/me", seller.who()).andExpect(jsonPath("$.memberships.length()").value(2));
+        }
     }
 
     @Test

@@ -333,7 +333,7 @@ class SellerSignupTest {
 
     @Test
     void signingUpTwiceAtOnceOpensOneOrg() throws Exception {
-        for (int round = 0; round < 3; round++) {
+        for (int round = 0; round < 15; round++) {
             JwtRequestPostProcessor who = person();
             List<Callable<Integer>> calls = new ArrayList<>();
             for (int i = 0; i < 2; i++) {
