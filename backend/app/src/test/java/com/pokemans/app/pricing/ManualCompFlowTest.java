@@ -179,13 +179,33 @@ class ManualCompFlowTest {
         api.postJson(comps, second, api.admin()).andExpect(status().isCreated());
         api.postJson(comps, rows.getFirst(), api.admin()).andExpect(status().isConflict());
         api.postJson(comps, second, api.admin()).andExpect(status().isConflict());
-        // A different sale that looks the same goes in with its link, and the same sale of another card is its own.
-        api.postJson(comps, graded("PSA", "9", "100", 3, "https://example.com/sold/" + UUID.randomUUID()), api.admin())
-                .andExpect(status().isCreated());
+        // The same sale of another card is its own.
         String other = identified("Manual Other", LocalDate.of(2005, 8, 1));
         api.postJson("/api/admin/catalog-cards/" + other + "/comps", rows.getFirst(), api.admin()).andExpect(status().isCreated());
 
-        api.get("/api/admin/catalog-cards/" + card + "/prices", api.admin()).andExpect(jsonPath("$.comps.length()").value(rows.size() + 2));
+        api.get("/api/admin/catalog-cards/" + card + "/prices", api.admin()).andExpect(jsonPath("$.comps.length()").value(rows.size() + 1));
+    }
+
+    /** The same file imported again with its links filled in, or the other way round, adds nothing. */
+    @Test
+    void aSaleEnteredOnceWithItsLinkAndOnceWithoutIsOneSale() throws Exception {
+        String card = identified("Manual Linked Later", LocalDate.of(2005, 8, 1));
+        String comps = "/api/admin/catalog-cards/" + card + "/comps";
+        String link = "https://example.com/sold/" + UUID.randomUUID();
+
+        api.postJson(comps, graded("PSA", "9", "100", 3, null), api.admin()).andExpect(status().isCreated());
+        api.postJson(comps, graded("PSA", "9", "100", 3, link), api.admin()).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail", containsString("already recorded without a link")));
+        // Anything different is another sale.
+        api.postJson(comps, graded("PSA", "9", "101", 3, link), api.admin()).andExpect(status().isCreated());
+
+        api.postJson(comps, graded("PSA", "8", "60", 3, link + "-a"), api.admin()).andExpect(status().isCreated());
+        api.postJson(comps, graded("PSA", "8", "60", 3, null), api.admin()).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail", containsString("add its link")));
+        // Two links are two sales, however alike.
+        api.postJson(comps, graded("PSA", "8", "60", 3, link + "-b"), api.admin()).andExpect(status().isCreated());
+
+        api.get("/api/admin/catalog-cards/" + card + "/prices", api.admin()).andExpect(jsonPath("$.comps.length()").value(4));
     }
 
     @Test
