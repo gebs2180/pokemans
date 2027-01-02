@@ -21,7 +21,7 @@ async function freshPage({ request }: { request: Request }) {
       starts.map(async (path) => {
         if (await caches.match(path, { ignoreSearch: true })) return
         const script = await fetch(path)
-        // A script that's gone is answered with the page itself (the Caddyfile's try_files), which can't run.
+        // A script that's gone is a 404. A server that answers with the page itself instead sends something that can't run.
         if (!script.ok || script.headers.get('content-type')?.includes('text/html')) throw new Error(path)
         await script.arrayBuffer() // into the browser's cache, for the page
       }),
@@ -49,8 +49,8 @@ export default defineConfig({
         name: 'Rawmark',
         short_name: 'Rawmark',
         description: 'Instant offers on raw Pokémon cards',
-        theme_color: '#1f3a5f',
-        background_color: '#ffffff',
+        theme_color: '#f3f2f0',
+        background_color: '#f3f2f0',
         display: 'standalone',
         start_url: '/',
         icons: [

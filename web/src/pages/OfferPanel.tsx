@@ -120,13 +120,10 @@ export function OfferPanel({
   orgId,
   cardId,
   onChange,
-  frontUrl,
 }: {
   orgId: string
   cardId: string
   onChange?: () => void
-  /** The card's front photo, for the reveal the first time an offer is seen. */
-  frontUrl?: string | null
 }) {
   const policy = usePolicy()
   const api = useApi()
@@ -193,7 +190,8 @@ export function OfferPanel({
 
   return (
     <section className="panel offer-panel">
-      <h2>Your offer</h2>
+      {/* With an offer, the price under it says so: the heading stays for screen readers. */}
+      <h2 className={offer ? 'sr-only' : undefined}>Your offer</h2>
       {!offer && (
         <>
           {status && !NO_LEAD.has(status.stage) && (
@@ -204,7 +202,7 @@ export function OfferPanel({
       )}
       {offer && (
         <>
-          <OfferReveal key={offer.id} offer={offer} frontUrl={frontUrl} centering={status?.condition?.centering} />
+          <OfferReveal key={offer.id} offer={offer} centering={status?.condition?.centering} />
           {offer.subjectToAuthentication && <p className="muted small">Subject to the buyer authenticating the card in hand. {NOT_GENUINE}</p>}
           {offer.rawSales?.below && offer.rawSales.lowest != null && (
             <p className="alert alert-warning">

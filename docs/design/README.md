@@ -1,6 +1,6 @@
 # Design directions, 2027-01-02
 
-**Status: the recommended approach is liked, the look is waiting for Zach.** He said the recommendations are a better approach than today's, and that his main concern is the theme, CSS and layout: it should look state of the art (2027-01-02). [The new look](#the-new-look) answers that. Nothing in `web/` has changed. Zach asked for much more sophisticated UX after comparing ours with competitors'. He named GradeValue and CardGrade.io "for starters" ([how we compare](#gradevalue-and-cardgradeio)), but not what he dislikes, so the three directions are far apart on purpose: which one he likes tells us what he meant.
+**Status: Zach approved [the new look](#the-new-look) on 2027-01-02 ("Yes start building").** It's being built in `web/` in stages: shared styles and the card's page first, then the steps after a sale, Home, the market and the photo steps. The three directions below are how we got there. He had named GradeValue and CardGrade.io "for starters" as competitors ([how we compare](#gradevalue-and-cardgradeio)), and his main concern was theme, CSS and layout.
 
 **Try them:** https://claude.ai/artifact/KnWUxbq4ieCvyhspCGZxbQ (private to Zach), or open [prototype/index.html](prototype/index.html). Each has the same six screens, beside today's app, in light and dark. They're clickable: sell the lynx, ship it, get paid, or say you haven't been.
 

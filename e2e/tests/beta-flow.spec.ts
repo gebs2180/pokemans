@@ -137,6 +137,8 @@ async function sellACard(browser: Browser, testInfo: TestInfo, admin: Page, card
   await fillAddress(collector, 'E2E Seller', handle)
   // The offer shows its evidence: what each grade recently sold for, and the confidence in words (UX review finding 11).
   await expect(collector.getByText(/^(Fairly|Less) sure, because the photos leave its condition less certain/)).toBeVisible()
+  // The card itself leads the page, above its price.
+  await expect(collector.getByTestId('card-hero')).toBeVisible()
   await collector.locator('summary', { hasText: 'How we priced it' }).click()
   await expect(collector.getByRole('columnheader', { name: 'Recently sold for' })).toBeVisible()
   await expect(collector.getByRole('row', { name: /^PSA 9 / })).toContainText(/\$1\d\d\.\d\d \(at least \d+ sales, 90 days\)/) // 3 sales a run; the phone and desktop runs share a database

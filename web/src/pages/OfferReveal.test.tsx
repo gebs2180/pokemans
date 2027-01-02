@@ -21,9 +21,11 @@ const reducedMotion = (reduce: boolean) =>
 
 afterEach(() => vi.unstubAllGlobals())
 
+const price = () => document.querySelector('.reveal')!
+
 /** jsdom has no AnimationEvent, so React listens for the prefixed name there; send both. */
-const finishTurn = () => {
-  const el = document.querySelector('.flip-inner')!
+const finish = (digit: string) => {
+  const el = document.querySelector(digit)!
   fireEvent(el, new Event('animationend', { bubbles: true }))
   fireEvent(el, new Event('webkitAnimationEnd', { bubbles: true }))
 }
@@ -33,11 +35,15 @@ const rowCents = () =>
   [...document.querySelectorAll('.adds-up li:not(:last-child) .adds-total')].map((el) => Math.round(Number(el.textContent!.replace(/[$,]/g, '')) * 100))
 
 describe('OfferReveal', () => {
-  it('flips the first time, with the offer, how it adds up and the promise on the back', () => {
-    render(<OfferReveal offer={offer} frontUrl="https://example.com/front.jpg" />)
+  it('rolls the price in the first time, with the promise and how it adds up', () => {
+    render(<OfferReveal offer={offer} />)
     const reveal = screen.getByTestId('offer-reveal')
-    expect(reveal).toHaveClass('flip')
+    expect(price()).toHaveClass('play')
     expect(reveal).toHaveTextContent('Firm offer')
+    // Whole for a screen reader, once: the moving digits are hidden from it.
+    expect(screen.getByText('$636.12')).toBeInTheDocument()
+    expect([...document.querySelectorAll('.digit')].every((d) => d.getAttribute('aria-hidden') === 'true')).toBe(true)
+    expect([...document.querySelectorAll('.digit')].map((d) => d.textContent).join('')).toBe('$636.12')
     expect(reveal).toHaveTextContent('$636.12')
     expect(reveal).toHaveTextContent('Final. No re-grade on arrival.')
     expect(screen.getByRole('img', { name: 'Chance of each grade: PSA 10 60%, PSA 9 30%, PSA 8 10%' })).toBeInTheDocument()
@@ -62,19 +68,18 @@ describe('OfferReveal', () => {
     expect(swatches).toEqual(['swatch seg-3', 'swatch seg-1', 'swatch seg-2'])
   })
 
-  it('only counts as seen once the turn has finished', () => {
+  it('only counts as seen once the last digits have settled', () => {
     render(<OfferReveal offer={offer} />)
     expect(hasSeenOffer('offer-1')).toBe(false)
-    act(() => {
-      finishTurn()
-    })
+    act(() => finish('.digit'))
+    expect(hasSeenOffer('offer-1')).toBe(false)
+    act(() => finish('.cents'))
     expect(hasSeenOffer('offer-1')).toBe(true)
-    // After the turn the back is a content-sized panel, not the card shape.
-    expect(screen.getByTestId('offer-reveal')).toHaveClass('reveal-static')
+    expect(price()).toHaveAttribute('class', 'reveal')
     expect(screen.getByTestId('offer-reveal')).toHaveTextContent('Final. No re-grade on arrival.')
   })
 
-  it('waits until the card is mostly on screen before it turns', () => {
+  it('waits until the price is mostly on screen before it rolls', () => {
     let notify: (entries: Partial<IntersectionObserverEntry>[]) => void = () => {}
     vi.stubGlobal(
       'IntersectionObserver',
@@ -87,23 +92,22 @@ describe('OfferReveal', () => {
       },
     )
     render(<OfferReveal offer={offer} />)
-    const inner = document.querySelector('.flip-inner')!
-    expect(inner).not.toHaveClass('play')
+    expect(price()).toHaveClass('waiting')
     act(() => notify([{ isIntersecting: true, intersectionRatio: 0.3 }]))
-    expect(inner).not.toHaveClass('play')
+    expect(price()).not.toHaveClass('play')
     act(() => notify([{ isIntersecting: true, intersectionRatio: 0.7 }]))
-    expect(inner).toHaveClass('play')
+    expect(price()).toHaveClass('play')
   })
 
-  it('shows the same back, without the turn, on a later visit', () => {
+  it('shows the same offer, without the roll, on a later visit', () => {
     const first = render(<OfferReveal offer={offer} />)
     act(() => {
-      finishTurn()
+      finish('.cents')
     })
     first.unmount()
     render(<OfferReveal offer={offer} />)
     const reveal = screen.getByTestId('offer-reveal')
-    expect(reveal).toHaveClass('reveal-static')
+    expect(price()).toHaveAttribute('class', 'reveal')
     expect(reveal).toHaveTextContent('$636.12')
     expect(reveal).toHaveTextContent('Final. No re-grade on arrival.')
     expect(reveal).toHaveTextContent('60% × $843.12')
@@ -112,25 +116,25 @@ describe('OfferReveal', () => {
   it('reveals a different offer again', () => {
     render(<OfferReveal offer={offer} />).unmount()
     render(<OfferReveal offer={{ ...offer, id: 'offer-2' }} />)
-    expect(screen.getByTestId('offer-reveal')).toHaveClass('flip')
+    expect(price()).toHaveClass('play')
   })
 
-  it('does not flip with reduced motion, but still shows it and marks it seen', () => {
+  it('does not roll with reduced motion, but still shows it and marks it seen', () => {
     reducedMotion(true)
     render(<OfferReveal offer={offer} />)
     const reveal = screen.getByTestId('offer-reveal')
-    expect(reveal).toHaveClass('reveal-static')
+    expect(price()).toHaveAttribute('class', 'reveal')
     expect(reveal).toHaveTextContent('$636.12')
     expect(hasSeenOffer('offer-1')).toBe(true)
   })
 
-  it('flips when the browser says it does not mind motion', () => {
+  it('rolls when the browser says it does not mind motion', () => {
     reducedMotion(false)
     render(<OfferReveal offer={offer} />)
-    expect(screen.getByTestId('offer-reveal')).toHaveClass('flip')
+    expect(price()).toHaveClass('play')
   })
 
-  it('shows the static back when storage is blocked', () => {
+  it('shows the plain price when storage is blocked', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('blocked')
     })
@@ -138,7 +142,7 @@ describe('OfferReveal', () => {
       throw new Error('blocked')
     })
     render(<OfferReveal offer={offer} />)
-    expect(screen.getByTestId('offer-reveal')).toHaveClass('reveal-static')
+    expect(price()).toHaveAttribute('class', 'reveal')
     expect(screen.getByTestId('offer-reveal')).toHaveTextContent('$636.12')
     vi.restoreAllMocks()
   })
