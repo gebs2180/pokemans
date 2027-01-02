@@ -5,6 +5,8 @@ updates:
     schedule: { interval: weekly }
     groups:
       spring: { patterns: ["org.springframework*"] }
+      # The Spring Boot starter and the Logback appender have to stay on one version.
+      sentry: { patterns: ["io.sentry*"] }
   - package-ecosystem: npm
     directory: /web
     schedule: { interval: weekly }
