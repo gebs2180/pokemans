@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
-import type { Me, NeedsYouItem, OrgType } from '../api'
+import { STAGE_LABEL, type CardStage, type Me, type NeedsYouItem, type OrgType } from '../api'
 import { CONTACT } from '../contact'
 import { auth0, respond } from '../test/auth0'
 import { AdminPage } from './AdminPage'
@@ -138,6 +138,29 @@ describe('Home', () => {
     await waitFor(async () => expect(await tile('Mew')).toHaveTextContent(/\$1,106\.50Offer good until Dec 20/))
     expect(await tile('Eevee')).not.toHaveTextContent('$')
     expect(await tile('Lapras')).not.toHaveTextContent('$')
+  })
+
+  // The server sends no offer in any of these, and nothing else on Home may stand in for it.
+  it.each<[string, CardStage, NeedsYouItem['need']]>([
+    ['withdrawn, so the card needs a new one', 'READY', 'GET_OFFER'],
+    ['expired', 'READY', 'GET_OFFER'],
+    ['posted', 'LISTED', 'CHECKING'],
+    ['sold', 'SOLD', 'LABEL_READY'],
+    ['sold, and the card is coming back', 'RETURNED', 'CARD_RETURNING'],
+    ['the one a card sold at before it came back', 'READY', 'GET_OFFER'],
+  ])('shows no price for an offer that no longer stands: %s', async (_, stage, need) => {
+    const due = '2099-12-20T12:00:00Z'
+    const card = { id: 'a', label: 'Mew', named: true, lot: false, quantity: 1, captureComplete: true, missingSides: [], photos: [], frontUrl: 'https://photos.example/mew.jpg', photosFrozen: null }
+    stub({
+      ...seller([{ cardId: 'a', label: 'Mew', need, due, sides: [], frontUrl: card.frontUrl, offer: null }]),
+      '/collections/c1': { ...binder, cards: [card] },
+      '/collections/c1/status': [{ cardId: 'a', stage, identity: null, nextStep: '', canOffer: stage === 'READY', condition: null, deadline: due, offer: null }],
+    })
+    page('/')
+    await screen.findByText(STAGE_LABEL[stage])
+    await screen.findByRole('region', { name: 'Needs you' })
+    for (const item of screen.getAllByRole('listitem')) if (!within(item).queryByRole('button', { name: 'Add card' })) expect(item).not.toHaveTextContent('$')
+    expect(document.querySelector('.tile-price')).toBeNull()
   })
 
   it.each([null, 'javascript:alert(1)'])('is a plain list when the first has no photo to show (%s)', async (frontUrl) => {
