@@ -119,6 +119,32 @@ describe('AdminOffersPage', () => {
     expect(within(item).getByText(/can't get a new offer until you close this/)).toBeInTheDocument()
   })
 
+  it('keeps the form and the reason when an arrival recorded by hand is refused', async () => {
+    const user = userEvent.setup()
+    let asked = false
+    const taken = listing({ status: 'ACCEPTED', buyerOrgId: 'b1', buyer: { orgName: 'Card Shop', email: 'shop@example.com' }, label })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          asked = true
+          return Promise.resolve(respond(409, { detail: 'What happened to this card is already recorded.' }))
+        }
+        if (url.endsWith('/attention')) return Promise.resolve(respond(200, []))
+        return Promise.resolve(respond(200, [offer('o1', 'Umbreon', { listing: asked ? { ...taken, outcome: 'RECEIVED' } : taken })]))
+      }),
+    )
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Record the arrival by hand' }))
+    await user.click(screen.getByLabelText('Arrived as shown'))
+    await user.type(screen.getByLabelText('Note'), 'the seller forgot')
+    await user.click(screen.getByRole('button', { name: 'Record' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm: record it' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('What happened to this card is already recorded.')
+    expect(screen.getByLabelText('Note')).toHaveValue('the seller forgot')
+  })
+
   it('records an arrival by hand for a labelled card the seller never marked as shipped', async () => {
     const user = userEvent.setup()
     const taken = listing({ id: 'l2', status: 'ACCEPTED', buyerOrgId: 'b1', buyer: { orgName: 'Card Shop', email: null }, label })

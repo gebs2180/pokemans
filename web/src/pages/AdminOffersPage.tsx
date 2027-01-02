@@ -151,7 +151,14 @@ function RecordByHand({ listingId, buyerOrgId, onDone }: { listingId: string; bu
       <button className="link" onClick={() => setOpen(!open)} aria-expanded={open}>
         Record the arrival by hand
       </button>
-      {open && <ArrivalForm path={apiPath`/api/admin/deals/${listingId}?buyerOrgId=${buyerOrgId}`} noteRequired onSaved={onDone} />}
+      {open && (
+        <ArrivalForm
+          path={apiPath`/api/admin/deals/${listingId}?buyerOrgId=${buyerOrgId}`}
+          noteRequired
+          // A refusal stays on the form: a reload could take the form away, and the reason with it.
+          onSaved={(recorded) => recorded && onDone()}
+        />
+      )}
     </>
   )
 }
