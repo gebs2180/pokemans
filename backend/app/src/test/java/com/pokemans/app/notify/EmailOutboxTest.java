@@ -230,6 +230,51 @@ class EmailOutboxTest {
                 .anySatisfy(s -> assertThat(s).startsWith("Reminder: payment due"));
     }
 
+    /** As after a send that failed while the step that made it wrong was recorded: back to pending, past the cancel. */
+    @Test
+    void anEmailTheDealHasOvertakenIsntSentOnARetry() throws Exception {
+        Deal live = taken("Travelling Lapras");
+        Deal arrived = taken("Landed Lapras");
+        arrive(arrived);
+        Deal cancelled = taken("Recalled Lapras");
+        api.postJson("/api/admin/deals/" + cancelled.card().listingId() + "/cancel", "{\"reason\":\"lost\"}", api.admin()).andExpect(status().isOk());
+        drainOthers(Instant.now());
+
+        assertThat(sentLate(live, Template.CARD_SHIPPED, "Hello")).isEqualTo("SENT");
+        assertThat(sentLate(arrived, Template.CARD_SHIPPED, "Hello")).isEqualTo("CANCELLED");
+        // Only our latest decision goes.
+        decide(arrived, "pay by Friday");
+        decide(arrived, "pay by Monday");
+        drainOthers(Instant.now());
+        assertThat(sentLate(arrived, Template.DEAL_RESOLVED, "What we decided: pay by Friday")).isEqualTo("CANCELLED");
+        assertThat(sentLate(arrived, Template.DEAL_RESOLVED, "What we decided: pay by Monday, or send it back")).isEqualTo("CANCELLED");
+        assertThat(sentLate(arrived, Template.DEAL_RESOLVED, "What we decided: pay by Monday")).isEqualTo("SENT");
+        api.postJson("/api/orgs/" + arrived.seller().orgId() + "/listings/" + arrived.card().listingId() + "/payment-confirmed", "",
+                arrived.seller().who()).andExpect(status().isOk());
+        assertThat(sentLate(arrived, Template.DEAL_RESOLVED, "What we decided: pay by Monday")).isEqualTo("CANCELLED");
+        assertThat(sentLate(cancelled, Template.CARD_SHIPPED, "Hello")).isEqualTo("CANCELLED");
+        assertThat(sentLate(cancelled, Template.DEAL_RESOLVED, "What we decided: null")).isEqualTo("CANCELLED");
+    }
+
+    /** The seller raises it, and the admin closes it. */
+    private void decide(Deal deal, String how) throws Exception {
+        api.postJson("/api/orgs/" + deal.seller().orgId() + "/listings/" + deal.card().listingId() + "/dispute", "{\"note\":\"unpaid\"}", deal.seller().who())
+                .andExpect(status().isOk());
+        api.postJson("/api/admin/deals/" + deal.card().listingId() + "/resolve", "{\"reason\":\"" + how + "\"}", api.admin())
+                .andExpect(status().isOk());
+    }
+
+    /** Queues the template for the deal's buyer as it stands now, runs the sender, and returns what became of it. */
+    private String sentLate(Deal deal, Template template, String text) {
+        Instant now = Instant.now();
+        String key = "TEST:" + UUID.randomUUID();
+        UUID buyer = jdbc.queryForObject("select id from app_user where email = ?", UUID.class, deal.buyerEmail());
+        notifier.queue(key, template, buyer, UUID.fromString(deal.buyer().orgId()), UUID.fromString(deal.card().listingId()),
+                EmailContent.of("Hi", List.of(text), "Open", "https://beta.rawmark.app/", "Footer"), now.minusSeconds(3600), now);
+        sender.sendDue(now);
+        return jdbc.queryForObject("select status from email_message where dedupe_key = ?", String.class, key);
+    }
+
     @Test
     void aFailedSendIsRetriedLaterAndARefusedOneFailsForGood() {
         Instant now = Instant.now();
