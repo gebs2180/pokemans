@@ -108,6 +108,9 @@ export function HowPriced({ offer }: { offer: Offer }) {
 /** Stages that get no offer now or ever, where "one firm price" would read as a promise taken back (review finding 8). */
 const NO_LEAD = new Set<CardStage>(['OVER_LIMIT', 'NO_OFFER', 'LOT', 'PRICING'])
 
+/** A reason to end a sentence with: some already end in a full stop. */
+const sentence = (reason: string) => reason.replace(/\.$/, '')
+
 /** Said on both sides of a sale (review finding 9). */
 const NOT_GENUINE = "If it isn't genuine, the buyer returns it at their cost and doesn't pay."
 
@@ -174,6 +177,10 @@ export function OfferPanel({
   const paidBy = address?.paymentMethod ? `, by ${PAYMENT_METHOD[address.paymentMethod]}` : ''
   // The card sold at this offer and came back: it goes out again on a new one, or not at all.
   const soldAtThisOffer = listing?.status === 'BACK' && listing.offerId === offer?.id
+  const cancelled = listing?.status === 'CANCELLED' && listing.offerId === offer?.id
+  // Nobody can sell or buy at this price any more, so it must never look like an offer. A posted or sold card keeps its
+  // price past the offer's own end date.
+  const ended = offer != null && !live && (soldAtThisOffer || cancelled || !!offer.voided || offer.expired)
   // Only offer the button when asking can work; otherwise say what happens first.
   const askButton = (text: string) =>
     status?.canOffer ? (
@@ -221,7 +228,29 @@ export function OfferPanel({
           {askButton('Get your instant offer')}
         </>
       )}
-      {offer && (
+      {offer && ended && (
+        <>
+          {cancelled ? (
+            <p className="alert alert-danger">
+              We cancelled the sale
+              {listing.undone && ` on ${shortDate(listing.undone.at)}: ${sentence(listing.undone.reason)}`}. Don't ship the card, and
+              don't use its label. If you already shipped it, tell us and we'll help get it back. If the buyer
+              already paid you, contact us about settling that.
+            </p>
+          ) : soldAtThisOffer ? (
+            sold
+          ) : offer.voided ? (
+            <p className="alert alert-warning">
+              We withdrew this offer on {shortDate(offer.voided.at)}: {sentence(offer.voided.reason)}.
+            </p>
+          ) : (
+            <p className="alert alert-warning">This offer has expired; prices move.</p>
+          )}
+          <p className="muted small">Your last offer was {money(offer.price)}. It no longer stands{status?.canOffer && ', and a new one may be higher or lower'}.</p>
+          {askButton('Get a new offer')}
+        </>
+      )}
+      {offer && !ended && (
         <>
           <OfferReveal key={offer.id} offer={offer} centering={status?.condition?.centering} />
           {offer.subjectToAuthentication && <p className="muted small">Subject to the buyer authenticating the card in hand. {NOT_GENUINE}</p>}
@@ -232,103 +261,88 @@ export function OfferPanel({
             </p>
           )}
           <HowPriced offer={offer} />
-          {!live &&
-            (soldAtThisOffer ? (
-              askButton('Get a new offer')
-            ) : offer.voided ? (
-              <>
-                <p className="alert alert-warning">
-                  We withdrew this offer on {shortDate(offer.voided.at)}: {offer.voided.reason}.
-                </p>
-                {askButton('Get a new offer')}
-              </>
-            ) : offer.expired ? (
-              <>
-                <p className="alert alert-warning">This offer has expired; prices move.</p>
-                {askButton('Get a new offer')}
-              </>
-            ) : (
-              <>
-                <p className="muted small">
-                  Good until {shortDate(offer.expiresAt)}. Selling posts this price to our buyers: the first to
-                  accept buys the card at it, and we send you a prepaid, insured shipping label. It isn't sold until a buyer accepts.
-                </p>
-                <p className="small">
-                  <strong>The buyer pays you directly, not us{paidBy},</strong> within {days(policy.payWithinDays)} of the card arriving as shown. Rawmark
-                  doesn't handle the money.
-                </p>
-                {shipFrom && (address == null || !address.paymentHandle || editingAddress) ? (
-                  <>
-                    <h3>Where will you ship from?</h3>
-                    <AddressForm
-                      orgId={orgId}
-                      payment
-                      initial={address}
-                      onCancel={
-                        address?.paymentHandle
-                          ? (recheck) => {
-                              setEditingAddress(false)
-                              if (recheck) recheckAddress()
-                            }
-                          : undefined
-                      }
-                      onSaved={(saved) => {
-                        setEditingAddress(false)
-                        putAddress({ address: saved })
-                      }}
-                    />
-                  </>
-                ) : (
-                  <>
-                    {address && (
-                      <p className="meta">
-                        Ships from {address.name}, {address.street1}
-                        {address.street2 && ` ${address.street2}`}, {address.city}, {address.state} {address.zip}.
-                        {address.paymentMethod && ` Paid by ${PAYMENT_METHOD[address.paymentMethod]}: ${address.paymentHandle}.`}{' '}
-                        <button
-                          className="link"
-                          onClick={() => {
-                            // The address is part of what's being confirmed.
-                            setConfirming(null)
-                            setEditingAddress(true)
-                          }}
-                        >
-                          Change
-                        </button>
-                      </p>
-                    )}
-                    <div className="action-bar">
-                      {confirming === 'sell' ? (
-                        <div className="confirm">
-                          <p>
-                            If a buyer accepts, you're committing to ship them the card, as shown in your photos, for{' '}
-                            {money(offer.price)}. They pay you directly{paidBy}, within {days(policy.payWithinDays)} of it arriving.
-                          </p>
-                          <div className="actions">
-                            <button
-                              onClick={() => act('POST', apiPath`/api/orgs/${orgId}/cards/${cardId}/listings`, { offerId: offer.id })}
-                              disabled={busy || !shipFrom}
-                              aria-busy={busy}
-                            >
-                              Confirm: post for {money(offer.price)}
-                            </button>
-                            <button className="secondary" onClick={() => setConfirming(null)}>
-                              Cancel
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
+          {!live && (
+            <>
+              <p className="muted small">
+                Good until {shortDate(offer.expiresAt)}. Selling posts this price to our buyers: the first to
+                accept buys the card at it, and we send you a prepaid, insured shipping label. It isn't sold until a buyer accepts.
+              </p>
+              <p className="small">
+                <strong>The buyer pays you directly, not us{paidBy},</strong> within {days(policy.payWithinDays)} of the card arriving as shown. Rawmark
+                doesn't handle the money.
+              </p>
+              {shipFrom && (address == null || !address.paymentHandle || editingAddress) ? (
+                <>
+                  <h3>Where will you ship from?</h3>
+                  <AddressForm
+                    orgId={orgId}
+                    payment
+                    initial={address}
+                    onCancel={
+                      address?.paymentHandle
+                        ? (recheck) => {
+                            setEditingAddress(false)
+                            if (recheck) recheckAddress()
+                          }
+                        : undefined
+                    }
+                    onSaved={(saved) => {
+                      setEditingAddress(false)
+                      putAddress({ address: saved })
+                    }}
+                  />
+                </>
+              ) : (
+                <>
+                  {address && (
+                    <p className="meta">
+                      Ships from {address.name}, {address.street1}
+                      {address.street2 && ` ${address.street2}`}, {address.city}, {address.state} {address.zip}.
+                      {address.paymentMethod && ` Paid by ${PAYMENT_METHOD[address.paymentMethod]}: ${address.paymentHandle}.`}{' '}
+                      <button
+                        className="link"
+                        onClick={() => {
+                          // The address is part of what's being confirmed.
+                          setConfirming(null)
+                          setEditingAddress(true)
+                        }}
+                      >
+                        Change
+                      </button>
+                    </p>
+                  )}
+                  <div className="action-bar">
+                    {confirming === 'sell' ? (
+                      <div className="confirm">
+                        <p>
+                          If a buyer accepts, you're committing to ship them the card, as shown in your photos, for{' '}
+                          {money(offer.price)}. They pay you directly{paidBy}, within {days(policy.payWithinDays)} of it arriving.
+                        </p>
                         <div className="actions">
-                          <button onClick={() => setConfirming('sell')} disabled={busy || !shipFrom} aria-busy={busy}>
-                            Sell for {money(offer.price)}
+                          <button
+                            onClick={() => act('POST', apiPath`/api/orgs/${orgId}/cards/${cardId}/listings`, { offerId: offer.id })}
+                            disabled={busy || !shipFrom}
+                            aria-busy={busy}
+                          >
+                            Confirm: post for {money(offer.price)}
+                          </button>
+                          <button className="secondary" onClick={() => setConfirming(null)}>
+                            Cancel
                           </button>
                         </div>
-                      )}
-                    </div>
-                  </>
-                )}
-              </>
-            ))}
+                      </div>
+                    ) : (
+                      <div className="actions">
+                        <button onClick={() => setConfirming('sell')} disabled={busy || !shipFrom} aria-busy={busy}>
+                          Sell for {money(offer.price)}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+            </>
+          )}
         </>
       )}
 
@@ -360,15 +374,6 @@ export function OfferPanel({
             )}
           </div>
         </div>
-      )}
-      {soldAtThisOffer && sold}
-      {listing?.status === 'CANCELLED' && listing.offerId === offer?.id && (
-        <p className="alert alert-danger">
-          We cancelled the sale
-          {listing.undone && ` on ${shortDate(listing.undone.at)}: ${listing.undone.reason}`}. Don't ship the card, and
-          don't use its label. If you already shipped it, tell us and we'll help get it back. If the buyer
-          already paid you, contact us about settling that.
-        </p>
       )}
       {listing && (listing.status === 'WITHDRAWN' || listing.status === 'EXPIRED') && (
         <p className="muted small">Your last posting was {listing.status.toLowerCase()}.</p>

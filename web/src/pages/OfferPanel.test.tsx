@@ -355,6 +355,50 @@ describe('OfferPanel', () => {
     expect(screen.queryByRole('button', { name: /Sell for/ })).not.toBeInTheDocument()
   })
 
+  it.each([
+    ['withdrawn', { voided: { reason: 'The price has changed. Get a new offer.', at: '2026-10-21T10:00:00Z' } }, null, /^We withdrew this offer on Oct 21: The price has changed\. Get a new offer\.$/],
+    ['expired', { expired: true }, null, /^This offer has expired/],
+    ['cancelled', { voided: { reason: 'Deal cancelled: buyer closed', at: '2026-10-21T10:00:00Z' } }, 'CANCELLED', /Don't ship the card/],
+    ['sold and sent back', {}, 'BACK', /^Sold to a buyer on/],
+  ] as const)('never shows the price of an offer that is %s as one that stands', async (_, over, status, news) => {
+    const listing = status && {
+      id: 'l1', offerId: 'offer1', status, listedAt: '2026-10-19T10:00:00Z', expiresAt: '2026-11-02T10:00:00Z',
+      closedAt: '2026-10-20T10:00:00Z', buyer: null, label: null, outcome: null, undone: null, progress: null,
+    }
+    stubApi([{ offer: offer(over), listing }], address)
+    render(<OfferPanel orgId="org1" cardId="card1" />)
+
+    // What happened comes first, then the button: on a phone the rest is off the first screen.
+    const button = await screen.findByRole('button', { name: 'Get a new offer' })
+    expect(screen.getByText(news).compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(screen.queryByText(/Firm offer/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Final\. No re-grade/)).not.toBeInTheDocument()
+    expect(screen.getByText(/Your last offer was \$419\.98\. It no longer stands/)).toBeInTheDocument()
+  })
+
+  it("doesn't promise a new offer to a card that can't get one", async () => {
+    const overLimit: CardStatus = { ...ready, stage: 'OVER_LIMIT', canOffer: false, nextStep: 'Instant offers go up to $5,000.' }
+    stubApi([{ offer: offer({ expired: true }), listing: null }], address, undefined, overLimit)
+    render(<OfferPanel orgId="org1" cardId="card1" />)
+
+    expect(await screen.findByText('Instant offers go up to $5,000.')).toBeInTheDocument()
+    expect(screen.getByText('Your last offer was $419.98. It no longer stands.')).toBeInTheDocument()
+    expect(screen.queryByText(/a new one may be/)).not.toBeInTheDocument()
+  })
+
+  it('keeps the price of a posted card past the end of its offer', async () => {
+    const listing = {
+      id: 'l1', offerId: 'offer1', status: 'OPEN' as const, listedAt: '2026-10-19T10:00:00Z', expiresAt: '2099-11-02T10:00:00Z',
+      closedAt: null, buyer: null, label: null, outcome: null, undone: null, progress: null,
+    }
+    stubApi([{ offer: offer({ expired: true }), listing }], address)
+    render(<OfferPanel orgId="org1" cardId="card1" />)
+
+    expect(await screen.findByTestId('offer-reveal')).toHaveTextContent('$419.98')
+    expect(screen.getByText(/Waiting for a buyer/)).toBeInTheDocument()
+    expect(screen.queryByText(/no longer stands|has expired/)).not.toBeInTheDocument()
+  })
+
   it('tells the seller not to ship once we cancel the sale', async () => {
     stubApi(
       [
