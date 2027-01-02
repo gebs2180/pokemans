@@ -95,8 +95,12 @@ export function CardPage() {
   }
 
   async function capture(chosen: Shot[]) {
-    // Photos still to send from a failed try go along, unless this one replaces them.
-    const shots = [...chosen, ...(uploadError?.left ?? []).filter((kept) => !chosen.some((c) => c.side === kept.side))]
+    // A photo still to send from a failed try goes along while its side has none: a retake the seller gave up on mustn't
+    // replace the photo that passed.
+    const needed = (uploadError?.left ?? []).filter(
+      (kept) => !chosen.some((c) => c.side === kept.side) && !card?.photos.some((p) => p.side === kept.side && p.current),
+    )
+    const shots = [...chosen, ...needed]
     setPair(null)
     setUploadError(null)
     for (const [i, shot] of shots.entries()) {

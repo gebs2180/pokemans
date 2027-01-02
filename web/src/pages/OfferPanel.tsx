@@ -133,7 +133,7 @@ export function OfferPanel({
   const salePath = apiPath`/api/orgs/${orgId}/cards/${cardId}/sale`
   const { data: sale, error, refreshError, reload } = useLoad(() => api<Sale>('GET', salePath), [api, salePath], { keepFresh: true })
   // Wrapped, so "no address on file" (an empty response) is told apart from "still loading".
-  const { data: shipFrom, error: addressError, refreshError: addressRefreshError, reload: reloadAddress, put: putAddress } = useLoad(
+  const { data: shipFrom, error: addressError, refreshError: addressRefreshError, reload: reloadAddress, put: putAddress, recheck: recheckAddress } = useLoad(
     () => api<ShipAddress | null>('GET', apiPath`/api/orgs/${orgId}/ship-address`).then((address) => ({ address })),
     [api, orgId],
   )
@@ -245,7 +245,14 @@ export function OfferPanel({
                       orgId={orgId}
                       payment
                       initial={address}
-                      onCancel={address?.paymentHandle ? () => setEditingAddress(false) : undefined}
+                      onCancel={
+                        address?.paymentHandle
+                          ? (recheck) => {
+                              setEditingAddress(false)
+                              if (recheck) recheckAddress()
+                            }
+                          : undefined
+                      }
                       onSaved={(saved) => {
                         setEditingAddress(false)
                         putAddress({ address: saved })

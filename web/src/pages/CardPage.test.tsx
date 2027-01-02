@@ -271,6 +271,28 @@ describe('CardPage', () => {
     expect(sent).toEqual([file, file])
   })
 
+  it('never sends an abandoned retake along with another photo', async () => {
+    const user = userEvent.setup()
+    failedOnNewCard.set('card1', { side: 'BACK', message: "The photo didn't upload.", left: [{ side: 'BACK', file: new File(['b'], 'back.jpg', { type: 'image/jpeg' }) }] })
+    renderCard(card())
+    const sent: string[] = []
+    const fetchMock = vi.mocked(fetch)
+    const original = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+      const path = String(url)
+      if (path.endsWith('/photos')) {
+        sent.push(JSON.parse(String(init?.body)).side)
+        return Promise.resolve(respond(200, { photoId: 'ph', url: 'https://storage/x', method: 'PUT', headers: {}, expiresAt: '2099-01-01T00:00:00Z' }))
+      }
+      if (path === 'https://storage/x') return Promise.resolve(new Response(null, { status: 200 }))
+      if (path.endsWith('/confirm')) return Promise.resolve(respond(200, photo({})))
+      return original(path, init)
+    })
+    await user.upload(await screen.findByLabelText('Take close-up photo'), new File(['d'], 'detail.jpg', { type: 'image/jpeg' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Send the same photo again' })).not.toBeInTheDocument())
+    expect(sent).toEqual(['DETAIL'])
+  })
+
   it('asks only for the check again when the photo got through but the answer was lost', async () => {
     const user = userEvent.setup()
     renderCard(card({ captureComplete: false, named: false, label: 'New card', missingSides: ['BACK'], photos: [photo({})] }))

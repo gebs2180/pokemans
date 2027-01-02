@@ -903,6 +903,36 @@ describe('MarketPage', () => {
     })
   })
 
+  it('looks again at the address on Cancel after a failed save, in case it went through', async () => {
+    const user = userEvent.setup()
+    let stored = address
+    let down = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          stored = { ...address, street1: '2 Oak Ave' }
+          down = true
+          return Promise.reject(new TypeError('Failed to fetch'))
+        }
+        if (down) return Promise.reject(new TypeError('Failed to fetch'))
+        return Promise.resolve(respond(200, url.endsWith('/ship-address') ? stored : []))
+      }),
+    )
+    renderMarket()
+
+    await user.click(await screen.findByRole('button', { name: 'Change' }))
+    await user.click(screen.getByRole('button', { name: 'Save address' }))
+    expect(await screen.findByText(/Couldn't reach Rawmark/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    // Until it knows, it shows no address and nothing to buy: the old one may not be where cards go any more.
+    expect(await screen.findByText(/We couldn't check where your cards ship to/)).toBeInTheDocument()
+    expect(screen.queryByText(/1 Main St/)).not.toBeInTheDocument()
+    down = false
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText(/2 Oak Ave, Springfield/)).toBeInTheDocument()
+  })
+
   it('asks for the shipping address before showing anything for sale', async () => {
     stubMarket([item], () => respond(500, {}), { shipTo: null })
     renderMarket()

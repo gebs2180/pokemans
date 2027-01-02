@@ -13,6 +13,7 @@ const STUCK_MS = 30_000
  *
  * {@code reload} replaces a load still on its way: call it after a change, whose answer an older load can't have.
  * {@code poll} leaves it alone: call it on a timer, or answers slower than the timer would never show.
+ * {@code recheck} drops what's shown and loads it again: for when a change may have gone through, so the old data may be wrong.
  * {@code put} takes the new data from a change's own answer, with nothing left to load.
  *
  * @param keepFresh also loads again once the data is {@link STALE_MS} old and the page is on screen, as when someone comes
@@ -71,6 +72,11 @@ export function useLoad<T>(loader: () => Promise<T>, deps: unknown[], { keepFres
     if (pendingSince.current === null || Date.now() - pendingSince.current >= STUCK_MS) reload()
   }, [reload])
 
+  const recheck = useCallback(() => {
+    setState({ data: null, failure: null })
+    setVersion((v) => v + 1)
+  }, [])
+
   const put = useCallback((value: T) => {
     cancel.current()
     pendingSince.current = null
@@ -92,7 +98,7 @@ export function useLoad<T>(loader: () => Promise<T>, deps: unknown[], { keepFres
     }
   }, [keepFresh, poll])
 
-  return { data, error: data === null ? failure : null, refreshError: data === null ? null : failure, reload, poll, put }
+  return { data, error: data === null ? failure : null, refreshError: data === null ? null : failure, reload, poll, put, recheck }
 }
 
 /**
