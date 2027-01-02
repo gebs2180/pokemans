@@ -130,6 +130,21 @@ describe('OfferPanel', () => {
     expect(screen.queryByRole('button', { name: /Sell for/ })).not.toBeInTheDocument()
   })
 
+  it("says so when it can't check whether the card can get an offer, and tries again", async () => {
+    const user = userEvent.setup()
+    stubApi([{ offer: null, listing: null }], address)
+    const fetchMock = vi.mocked(fetch)
+    const original = fetchMock.getMockImplementation()!
+    let down = true
+    fetchMock.mockImplementation((url, init) => (down && String(url).endsWith('/status') ? Promise.resolve(respond(500, { detail: 'Server error' })) : original(url, init)))
+    render(<OfferPanel orgId="org1" cardId="card1" />)
+
+    expect(await screen.findByText("We couldn't check whether this card can get an offer: Server error")).toBeInTheDocument()
+    down = false
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('button', { name: 'Get your instant offer' })).toBeInTheDocument()
+  })
+
   it('says why a card gets no offer', async () => {
     const user = userEvent.setup()
     stubApi([{ offer: null, listing: null }], address, () => respond(409, { detail: "There isn't enough sales data to make a firm offer on this card yet." }))
@@ -273,7 +288,7 @@ describe('OfferPanel', () => {
     // Review finding 48: the error was dropped, leaving Sell disabled with no reason.
     stubApi([{ offer: offer(), listing: null }], 'fails')
     render(<OfferPanel orgId="org1" cardId="card1" />)
-    expect(await screen.findByText(/Couldn't load your shipping address/)).toBeInTheDocument()
+    expect(await screen.findByText(/We couldn't load your shipping address/)).toBeInTheDocument()
   })
 
   it('says why we withdrew an offer, and offers a new one instead of selling', async () => {

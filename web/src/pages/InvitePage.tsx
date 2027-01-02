@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { apiPath, useApi, type InvitePreview, type OrgType } from '../api'
+import { ApiError, apiPath, useApi, type InvitePreview, type OrgType } from '../api'
 import { Loading, PageError } from '../ui'
 import { useLoad } from '../useLoad'
 import { message } from '../format'
@@ -16,7 +16,15 @@ export function InvitePage() {
   const { token = '' } = useParams()
   const api = useApi()
   const navigate = useNavigate()
-  const { data: invite, error } = useLoad(() => api<InvitePreview>('GET', apiPath`/api/invites/${token}`), [api, token])
+  const { data: invite, error } = useLoad(
+    () =>
+      api<InvitePreview>('GET', apiPath`/api/invites/${token}`).catch((e: unknown) => {
+        // Only the server can say a link is no good: a dropped connection mustn't send someone to ask for a new one.
+        if (e instanceof ApiError && [400, 404, 410].includes(e.status)) throw new Error(`This invite link is not valid. ${e.message}`)
+        throw e
+      }),
+    [api, token],
+  )
   const [acceptError, setAcceptError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -33,7 +41,7 @@ export function InvitePage() {
     }
   }
 
-  if (error) return <PageError message={`This invite link is not valid. ${error}`} />
+  if (error) return <PageError message={error} />
   if (!invite) return <Loading />
 
   return (

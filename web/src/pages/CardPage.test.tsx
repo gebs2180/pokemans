@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
@@ -6,6 +6,7 @@ import type { CardStatus, CardView, ContainerDetail, PhotoView } from '../api'
 import { respond } from '../test/auth0'
 import { CardPage, LikelyGrade } from './CardPage'
 import { ContainerPage } from './ContainerPage'
+import { failedOnNewCard } from './photoUpload'
 
 const photo = (over: Partial<PhotoView>): PhotoView => ({
   id: 'p1',
@@ -237,6 +238,131 @@ describe('CardPage', () => {
     // The front's upload is refused here, so the back isn't tried.
     expect(await screen.findByText('Photos must be JPEG or PNG')).toBeInTheDocument()
     expect(sent).toEqual(['FRONT'])
+    // Sending a refused photo again can't help, but the back needn't be chosen twice.
+    await user.click(screen.getByRole('button', { name: 'Send the back photo' }))
+    await waitFor(() => expect(sent).toEqual(['FRONT', 'BACK']))
+  })
+
+  it("keeps a photo that didn't get through, and sends the same one again", async () => {
+    const user = userEvent.setup()
+    renderCard(card({ captureComplete: false, named: false, label: 'New card', missingSides: ['BACK'], photos: [photo({})] }))
+    let down = true
+    const sent: unknown[] = []
+    const fetchMock = vi.mocked(fetch)
+    const original = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+      const path = String(url)
+      if (path.endsWith('/photos')) return Promise.resolve(respond(200, { photoId: 'ph1', url: 'https://storage/back', method: 'PUT', headers: {}, expiresAt: '2099-01-01T00:00:00Z' }))
+      if (path === 'https://storage/back') {
+        sent.push(init?.body)
+        return down ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve(new Response(null, { status: 200 }))
+      }
+      if (path.endsWith('/confirm')) return Promise.resolve(respond(200, photo({ id: 'ph1', side: 'BACK' })))
+      return original(path, init)
+    })
+    const file = new File(['b'], 'back.jpg', { type: 'image/jpeg' })
+    await user.upload(await screen.findByLabelText('Take back photo'), file)
+    const back = screen.getByRole('region', { name: 'Back photo' })
+    expect(await within(back).findByRole('alert')).toHaveTextContent("The photo didn't upload")
+
+    down = false
+    await user.click(within(back).getByRole('button', { name: 'Send the same photo again' }))
+    await waitFor(() => expect(within(back).queryByRole('alert')).not.toBeInTheDocument())
+    expect(sent).toEqual([file, file])
+  })
+
+  it('asks only for the check again when the photo got through but the answer was lost', async () => {
+    const user = userEvent.setup()
+    renderCard(card({ captureComplete: false, named: false, label: 'New card', missingSides: ['BACK'], photos: [photo({})] }))
+    const calls: string[] = []
+    const fetchMock = vi.mocked(fetch)
+    const original = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+      const path = String(url)
+      if (init?.method) calls.push(`${init.method} ${path}`)
+      if (path.endsWith('/photos')) return Promise.resolve(respond(200, { photoId: 'ph1', url: 'https://storage/back', method: 'PUT', headers: {}, expiresAt: '2099-01-01T00:00:00Z' }))
+      if (path === 'https://storage/back') return Promise.resolve(new Response(null, { status: 200 }))
+      if (path.endsWith('/confirm')) {
+        return calls.filter((c) => c.endsWith('/confirm')).length === 1
+          ? Promise.reject(new TypeError('Failed to fetch'))
+          : Promise.resolve(respond(200, photo({ id: 'ph1', side: 'BACK' })))
+      }
+      return original(path, init)
+    })
+    await user.upload(await screen.findByLabelText('Take back photo'), new File(['b'], 'back.jpg', { type: 'image/jpeg' }))
+    await user.click(await screen.findByRole('button', { name: 'Send the same photo again' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Send the same photo again' })).not.toBeInTheDocument())
+    expect(calls.filter((c) => !c.startsWith('GET'))).toEqual([
+      'POST /api/orgs/org1/cards/card1/photos',
+      'PUT https://storage/back',
+      'POST /api/orgs/org1/photos/ph1/confirm',
+      'POST /api/orgs/org1/photos/ph1/confirm',
+    ])
+  })
+
+  it('sends a kept back along with a retaken front, and keeps both when storage stalls or the page fails to load', async () => {
+    const user = userEvent.setup()
+    const front = new File(['f'], 'front.jpg', { type: 'image/jpeg' })
+    const back = new File(['b'], 'back.jpg', { type: 'image/jpeg' })
+    failedOnNewCard.set('card1', { side: 'FRONT', message: 'Photos must be JPEG or PNG', left: [{ side: 'BACK', file: back }] })
+    renderCard(card({ captureComplete: false, named: false, label: 'New card', missingSides: ['FRONT', 'BACK'], photos: [] }))
+    const sent: unknown[] = []
+    const fetchMock = vi.mocked(fetch)
+    const original = fetchMock.getMockImplementation()!
+    let cardFails = true
+    fetchMock.mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+      const path = String(url)
+      if (path.endsWith('/cards/card1') && cardFails) return Promise.reject(new TypeError('Failed to fetch'))
+      if (path.endsWith('/photos')) return Promise.resolve(respond(200, { photoId: 'ph', url: 'https://storage/x', method: 'PUT', headers: {}, expiresAt: '2099-01-01T00:00:00Z' }))
+      if (path === 'https://storage/x') {
+        sent.push(init?.body)
+        return Promise.resolve(new Response(null, { status: sent.length === 1 ? 400 : 200 }))
+      }
+      if (path.endsWith('/confirm')) return Promise.resolve(respond(200, photo({})))
+      return original(path, init)
+    })
+    cleanup()
+    failedOnNewCard.set('card1', { side: 'FRONT', message: 'Photos must be JPEG or PNG', left: [{ side: 'BACK', file: back }] })
+    render(
+      <MemoryRouter initialEntries={['/orgs/org1/cards/card1']}>
+        <Routes>
+          <Route path="/orgs/:orgId/cards/:cardId" element={<CardPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await screen.findByText('Something went wrong')
+    cardFails = false
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByRole('button', { name: 'Send the back photo' })).toBeInTheDocument()
+    await user.upload(screen.getByLabelText('Take front photo'), front)
+    expect(await screen.findByText(/storage answered 400/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Send the same photo again' }))
+    await waitFor(() => expect(sent).toEqual([front, front, back]))
+  })
+
+  it("says so when it can't tell whose card it is, rather than leaving the offer out", async () => {
+    const user = userEvent.setup()
+    renderCard(card(), { ...status, stage: 'READY', canOffer: true, nextStep: 'Ready for an instant offer.' })
+    let down = true
+    const fetchMock = vi.mocked(fetch)
+    const original = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url: string | URL | Request, init?: RequestInit) =>
+      down && url === '/api/me' ? Promise.reject(new TypeError('Failed to fetch')) : original(url as string, init),
+    )
+    // Rendered with the first answer on its way: start again with the connection down.
+    cleanup()
+    render(
+      <MemoryRouter initialEntries={['/orgs/org1/cards/card1']}>
+        <Routes>
+          <Route path="/orgs/:orgId/cards/:cardId" element={<CardPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText(/We couldn't load this card's offer: Couldn't reach Rawmark/)).toBeInTheDocument()
+    down = false
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('button', { name: 'Get your instant offer' })).toBeInTheDocument()
   })
 
   it('lets a collector remove a card, saying when it cannot', async () => {
@@ -251,6 +377,11 @@ describe('CardPage', () => {
     )
     await user.click(await screen.findByText('Remove this card'))
     await user.click(screen.getByRole('button', { name: 'Remove card' }))
+    // Nothing is removed until it's confirmed, and it can be called off.
+    await user.click(screen.getByRole('button', { name: 'Keep it' }))
+    await user.click(screen.getByRole('button', { name: 'Remove card' }))
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/archive'))).toBe(false)
+    await user.click(screen.getByRole('button', { name: 'Confirm: remove card' }))
     expect(await screen.findByText('This card has an offer: let it expire before you archive it.')).toBeInTheDocument()
   })
 
@@ -415,7 +546,7 @@ describe('ContainerPage', () => {
   it("says so when it can't load where each card is, instead of dropping the stages", async () => {
     // Review finding 48: a failed status call used to leave every card without its stage, silently.
     renderCollection([], true)
-    expect(await screen.findByText(/Couldn't load where each card is/)).toBeInTheDocument()
+    expect(await screen.findByText(/We couldn't load where each card is/)).toBeInTheDocument()
   })
 
   it('goes straight to the first photo, making no card until there is one', async () => {
