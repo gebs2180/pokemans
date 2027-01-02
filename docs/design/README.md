@@ -131,7 +131,7 @@ Add a check that the offer shows the card's image and its price together, and ke
 ## Found along the way
 
 For the web lane:
-- **Stale instruction.** Right after a seller says which card it is, "Your offer" still says "Tell us which card it is" ([screenshot](img/today/waiting.jpg)). Answering reloads the card but not the offer panel's status. From the code, it stays until the panel next refreshes: up to a few minutes, or on a reload.
+- **Stale instruction.** Right after a seller says which card it is, "Your offer" still says "Tell us which card it is" ([screenshot](img/today/waiting.jpg)). Answering reloads the card but not the offer panel's status. From the code, it stays until the page is reloaded or refreshes itself, which takes about ten minutes.
 - **No logo on the launch error**, as in point 8 above.
 
 ## How this was made
