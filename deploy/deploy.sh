@@ -6,6 +6,7 @@
 #   deploy.sh <sha>           that commit's images: a rollback, or a redeploy
 #   deploy.sh --build [sha]   fallback: build the images on this server instead of pulling them
 #   --force                   allow a rollback across a database migration (read docs/hosting.md first)
+#   --low-disk                deploy with less free disk than it may need
 #
 # The checkout moves to the deployed commit too, so the compose file and Caddyfile match the images.
 # Whatever is deployed is also tagged `deployed`, which is what compose.prod.yml runs by default.
@@ -17,15 +18,23 @@ history_file=~/deploy-history
 # The build cache only grows from `--build` deploys, and Docker's own limit on it is far above what this disk
 # can hold. The most recently used part is kept, so the next build stays quick.
 build_cache_limit=5gb
+# Cache nothing has used for this long goes too: deploys pull their images, so it only served an old `--build`.
+build_cache_age=168h
+# New images, the pre-deploy dump and Postgres share one disk, and Postgres stops when it's full. What has to be free
+# first: to pull images, to build them here (the cache above, and the images), or with the images already here.
+pull_free_mb=2048
+build_free_mb=7168
+local_free_mb=512
 migrations=backend/app/src/main/resources/db/migration
 
 # Everything runs from main(), so bash has read the whole script before `git checkout` replaces this file.
 main() {
-  local build=false force=false target="" arg
+  local build=false force=false low_disk=false target="" arg
   for arg in "$@"; do
     case "$arg" in
       --build) build=true ;;
       --force) force=true ;;
+      --low-disk) low_disk=true ;;
       -*) echo "Unknown option $arg" >&2; exit 2 ;;
       *) target=$arg ;;
     esac
@@ -54,8 +63,25 @@ main() {
     fi
   fi
 
+  # Make room before anything new comes in, not only after: a full disk would take the database down.
+  prune_images "$sha" "$current"
+  local free needed=$local_free_mb name
+  if [ "$build" = true ]; then
+    needed=$build_free_mb
+  else
+    for name in "${images[@]}"; do
+      docker image inspect "$registry/pokemans-$name:$sha" > /dev/null 2>&1 || needed=$pull_free_mb
+    done
+  fi
+  free=$(df --output=avail -BM / | tail -n 1 | tr -dc '0-9')
+  if (( free < needed )) && [ "$low_disk" != true ]; then
+    echo "Only ${free} MB free, and this deploy needs ${needed} MB. Nothing was deployed. What Docker holds:" >&2
+    docker system df >&2
+    echo "Read docs/hosting.md (Disk space), then rerun, or rerun with --low-disk." >&2
+    exit 1
+  fi
+
   # Get the images first: if they aren't there, nothing has changed yet.
-  local name
   if [ "$build" != true ]; then
     for name in "${images[@]}"; do
       if ! docker image inspect "$registry/pokemans-$name:$sha" > /dev/null 2>&1; then
@@ -136,16 +162,21 @@ wait_healthy() {
 }
 
 # Keep the images of the last three deploys, for rollback without a download; GHCR keeps every SHA anyway.
-# The deploy has already succeeded here, so a cleanup that fails only warns.
+# Also keeps the commits given: before a deploy, the one coming (a rollback's images may not be downloadable just now)
+# and the one running, which isn't in the history if its health wait ran out.
+# A cleanup that fails only warns.
 prune_images() {
   local keep img
   keep=$(awk '{print $2}' "$history_file" | tail -n 3) ||
     { echo "Warning: couldn't read $history_file, so nothing was pruned" >&2; return 0; }
+  keep+=$'\n'$(printf '%s\n' "$@")
   { docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -E "^$registry/pokemans-[a-z]+:[0-9a-f]{40}$" || true; } |
     while read -r img; do
       grep -qx "${img##*:}" <<< "$keep" || docker image rm "$img" > /dev/null 2>&1 || true
     done
   docker image prune -f > /dev/null || echo "Warning: couldn't prune dangling images" >&2
+  docker builder prune --force --all --filter "until=$build_cache_age" > /dev/null ||
+    echo "Warning: couldn't prune the old build cache" >&2
   docker builder prune --force --all --max-used-space "$build_cache_limit" > /dev/null ||
     echo "Warning: couldn't prune the build cache" >&2
 }
