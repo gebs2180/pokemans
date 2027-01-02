@@ -532,6 +532,8 @@ describe('OfferPanel after the sale', () => {
     await user.click(screen.getByRole('button', { name: "Confirm: I haven't been paid" }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Try again in a minute.')
     expect(screen.getByLabelText('Anything we should know (optional)')).toHaveValue('no reply to my emails')
+    // By the sale, not below the price breakdown, where a phone wouldn't show it.
+    expect(screen.getByRole('alert').compareDocumentPosition(screen.getByTestId('offer-reveal'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
 
     down = false
     await user.click(screen.getByRole('button', { name: "Confirm: I haven't been paid" }))

@@ -188,10 +188,31 @@ export function OfferPanel({
       status && <p className="muted">{status.nextStep}</p>
     )
 
+  // Right after the buttons it answers: on a phone the end of the panel is off-screen.
+  const refusal = actionError && (
+    <p className="error" role="alert">
+      {actionError}
+    </p>
+  )
+  const sold = listing && (
+    <SoldPanel
+      orgId={orgId}
+      listing={listing}
+      price={offer?.price}
+      address={address}
+      busy={busy}
+      act={act}
+      onAddressSaved={(saved) => putAddress({ address: saved })}
+    />
+  )
+
   return (
     <section className="panel offer-panel">
       {/* With an offer, the price under it says so: the heading stays for screen readers. */}
       <h2 className={offer ? 'sr-only' : undefined}>Your offer</h2>
+      {/* Once it's sold, what to do next matters more than how it was priced. */}
+      {listing?.status === 'ACCEPTED' && sold}
+      {listing?.status === 'ACCEPTED' && refusal}
       {!offer && (
         <>
           {status && !NO_LEAD.has(status.stage) && (
@@ -340,17 +361,7 @@ export function OfferPanel({
           </div>
         </div>
       )}
-      {listing && (listing.status === 'ACCEPTED' || soldAtThisOffer) && (
-        <SoldPanel
-          orgId={orgId}
-          listing={listing}
-          price={offer?.price}
-          address={address}
-          busy={busy}
-          act={act}
-          onAddressSaved={(saved) => putAddress({ address: saved })}
-        />
-      )}
+      {soldAtThisOffer && sold}
       {listing?.status === 'CANCELLED' && listing.offerId === offer?.id && (
         <p className="alert alert-danger">
           We cancelled the sale
@@ -372,7 +383,7 @@ export function OfferPanel({
       />
       <LoadError what="We couldn't check whether this card can get an offer" message={statusError} onRetry={reloadStatus} />
       <LoadError what="We couldn't load your shipping address" message={addressError} onRetry={reloadAddress} />
-      {actionError && <p className="error" role="alert">{actionError}</p>}
+      {listing?.status !== 'ACCEPTED' && refusal}
     </section>
   )
 }

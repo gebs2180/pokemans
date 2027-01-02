@@ -6,7 +6,8 @@ import { Field } from '../ui'
 import { AddressForm } from './AddressForm'
 import { days, usePolicy } from '../policy'
 import { DealTimeline } from './DealTimeline'
-import { dealSteps } from '../dealSteps'
+import { MoveChip } from './MoveChip'
+import { dealSteps, whoseMove } from '../dealSteps'
 
 const date = shortDate
 
@@ -124,24 +125,19 @@ export function SoldPanel({
 
   return (
     <>
-      <div className={`alert ${stage === 'RETURNED' || stage === 'BACK' ? 'alert-warning' : stage === 'SOLD' || progress?.confirmedAt ? 'alert-success' : 'alert-info'}`}>
-        <p>
-          Sold to a buyer on {date(listing.closedAt!)}.
-        </p>
-        {(stage === 'SOLD' || stage === 'SHIPPED' || stage === 'ARRIVED' || stage === 'PAID') && (
-          <DealTimeline
-            tracking={label?.trackingCode}
-            steps={dealSteps({
-              who: 'seller',
-              accepted: listing.closedAt!,
-              label,
-              progress,
-              payWithin: days(policy.payWithinDays),
-            })}
-          />
-        )}
+      {needsHandle && (
+        <div className="panel">
+          <p className="alert alert-warning">The buyer can't pay you until you say how. Add your payment details.</p>
+          <AddressForm orgId={orgId} payment initial={address} onSaved={onAddressSaved} />
+        </div>
+      )}
+      {/* What to do now comes first, then how the sale has gone so far. */}
+      <div className="sale">
+        <MoveChip who="seller" move={whoseMove({ who: 'seller', label: labelHref ? label : null, progress, outcome: listing.outcome, payable: address ? !!address.paymentHandle : null })} />
+        <p className="muted">Sold to a buyer on {date(listing.closedAt!)}.</p>
         {stage === 'SOLD' && (
           <>
+            {label && labelHref && <p className="alert-title">Ship it by {date(label.shipBy)}</p>}
             <p>
               They pay you {amount} directly{how(address)}, within {days(policy.payWithinDays)} of it arriving as shown. Rawmark doesn't handle the money.
             </p>
@@ -153,7 +149,7 @@ export function SoldPanel({
                   </a>
                 </p>
                 {tracking}
-                <p className="alert-title">How to ship it</p>
+                <p className="sale-sub">How to ship it</p>
                 <ul className="small">
                   <li>Put the card in a sleeve, then a toploader, in a bubble mailer.</li>
                   <li>Stick this label on the mailer. Use only this label: it's the insured one.</li>
@@ -258,13 +254,19 @@ export function SoldPanel({
             From Zach, {date(progress.review.at)}: {progress.review.reason}
           </p>
         )}
+        {(stage === 'SOLD' || stage === 'SHIPPED' || stage === 'ARRIVED' || stage === 'PAID') && (
+          <DealTimeline
+            tracking={label?.trackingCode}
+            steps={dealSteps({
+              who: 'seller',
+              accepted: listing.closedAt!,
+              label,
+              progress,
+              payWithin: days(policy.payWithinDays),
+            })}
+          />
+        )}
       </div>
-      {needsHandle && (
-        <div className="panel">
-          <p className="alert alert-warning">The buyer can't pay you until you say how. Add your payment details.</p>
-          <AddressForm orgId={orgId} payment initial={address} onSaved={onAddressSaved} />
-        </div>
-      )}
     </>
   )
 }

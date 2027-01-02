@@ -1,4 +1,4 @@
-import type { DealProgress, ShippingLabel } from './api'
+import type { DealProgress, Outcome, ShippingLabel } from './api'
 import { shortDate as date } from './format'
 
 export type StepState = 'done' | 'current' | 'upcoming'
@@ -79,4 +79,54 @@ export function dealSteps({
     }
     return { ...step, state: 'upcoming' as const }
   })
+}
+
+export type Move = 'yours' | 'theirs' | 'ours' | 'closed'
+
+/**
+ * Who a deal is waiting on, from what each side has said, or null where that isn't certain: a card in the post either way,
+ * a payment question the two sides settle with our help, or something that hasn't loaded. Saying nothing beats sending
+ * someone the wrong way.
+ *
+ * @param who whose view it is
+ * @param label the label, or null while there is none the seller can use
+ * @param outcome what the buyer recorded; deals inspected under the old rules have no steps left to take here
+ * @param payable whether the seller has said how to be paid; null while that isn't known
+ */
+export function whoseMove({
+  who,
+  label,
+  progress,
+  outcome,
+  payable,
+}: {
+  who: 'seller' | 'buyer'
+  label: ShippingLabel | null
+  progress: DealProgress | null
+  outcome: Outcome | null
+  payable: boolean | null
+}): Move | null {
+  const seller = who === 'seller'
+  const stage = progress?.stage ?? 'SOLD'
+  const open = !!progress?.disputedAt
+  if (stage === 'BACK' || outcome?.type === 'INSPECTED') return null
+  // Only the seller can say it's back, so we can't tell a card still to be sent from one in the post.
+  if (stage === 'RETURNED') return open && !progress?.confirmedAt ? 'ours' : null
+  // Once the seller says they're paid nothing is owed, but a card still in the post hasn't finished its journey.
+  if (progress?.confirmedAt) return progress.arrivedAt ? 'closed' : null
+  if (progress?.paidAt) {
+    // Said to be unpaid after the buyer recorded paying: the two disagree, so it's with us.
+    if (progress.disputedAt && new Date(progress.disputedAt) > new Date(progress.paidAt)) return 'ours'
+    return seller ? 'yours' : 'theirs'
+  }
+  if (stage === 'SHIPPED' || stage === 'ARRIVED') {
+    if (payable === null) return null
+    if (!payable) return seller ? 'yours' : null
+    // A seller who told us they're unpaid is waiting on us; the buyer still has to pay, whatever we're doing about it.
+    if (seller) return open ? 'ours' : 'theirs'
+    return stage === 'ARRIVED' ? 'yours' : null
+  }
+  // Without a label nobody can ship. We buy it, though the buyer can also try again.
+  if (!label) return seller ? 'ours' : null
+  return seller ? 'yours' : 'theirs'
 }
