@@ -1272,6 +1272,73 @@ class OffersFlowTest {
                 .andExpect(jsonPath("$[0].frontUrl").isEmpty());
     }
 
+    /** The lists carry the offer exactly while the card's page has one to take up, at the page's own price and date. */
+    @Test
+    void listsCarryTheLiveOfferAsTheCardsPageShowsIt() throws Exception {
+        String card = pricedCard("Priced in lists", 400);
+        listsShowNoOffer(card);
+
+        String first = TestApi.read(api.postJson(offers(card), "", seller).andExpect(status().isCreated()), "$.id");
+        listsShowThePagesOffer(card);
+
+        // Prices move, and a second offer replaces the first: both places show the new one.
+        priceLadder(catalogCard(card), 700);
+        String second = TestApi.read(api.postJson(offers(card), "", seller).andExpect(status().isCreated()), "$.id");
+        assertThat(second).isNotEqualTo(first);
+        listsShowThePagesOffer(card);
+
+        // Posted: its price stands on the listing, and there's no offer left to take up. Withdrawn: there is again.
+        api.postJson("/api/orgs/" + orgId + "/ship-address", SELLER_ADDRESS, seller).andExpect(status().isCreated());
+        api.postJson(listings(card), "{\"offerId\":\"" + second + "\"}", seller).andExpect(status().isCreated());
+        listsShowNoOffer(card);
+        api.postJson("/api/orgs/" + orgId + "/listings/" + TestApi.read(api.get(sale(card), seller), "$.listing.id") + "/withdraw", "", seller)
+                .andExpect(status().isOk());
+        listsShowThePagesOffer(card);
+
+        // Voided by us: gone everywhere, and the older offer doesn't come back in its place.
+        api.postJson("/api/admin/offers/" + second + "/void", "{\"reason\":\"wrong card\"}", api.admin()).andExpect(status().isOk());
+        listsShowNoOffer(card);
+
+        api.get("/api/orgs/" + orgId + "/collections/" + collectionId + "/status", buyer("Nosy Buyer")).andExpect(status().isNotFound());
+    }
+
+    private String catalogCard(String card) {
+        return jdbc.queryForObject("select catalog_card_id::text from card_offer where card_item_id = ?::uuid limit 1", String.class, card);
+    }
+
+    private void listsShowThePagesOffer(String card) throws Exception {
+        String page = api.get(sale(card), seller).andReturn().getResponse().getContentAsString();
+        Object price = JsonPath.read(page, "$.offer.price");
+        String until = JsonPath.read(page, "$.offer.expiresAt");
+        for (List<Object> offer : offersInLists(card)) {
+            assertThat(offer).containsExactly(price, until);
+        }
+    }
+
+    private void listsShowNoOffer(String card) throws Exception {
+        assertThat(JsonPath.<Object>read(listedStatus(), "$[?(@.cardId == '" + card + "')].offer").toString()).isEqualTo("[null]");
+        assertThat(JsonPath.<List<Object>>read(needs(), "$[?(@.cardId == '" + card + "' && @.offer != null)]")).isEmpty();
+    }
+
+    /** Price and end in the collection's list, and in what needs the seller. */
+    private List<List<Object>> offersInLists(String card) throws Exception {
+        List<List<Object>> found = new java.util.ArrayList<>();
+        for (String list : List.of(listedStatus(), needs())) {
+            List<java.util.Map<String, Object>> offer = JsonPath.read(list, "$[?(@.cardId == '" + card + "')].offer");
+            assertThat(offer).hasSize(1).doesNotContainNull();
+            found.add(List.of(offer.getFirst().get("price"), offer.getFirst().get("goodUntil")));
+        }
+        return found;
+    }
+
+    private String listedStatus() throws Exception {
+        return api.get("/api/orgs/" + orgId + "/collections/" + collectionId + "/status", seller).andReturn().getResponse().getContentAsString();
+    }
+
+    private String needs() throws Exception {
+        return api.get("/api/orgs/" + orgId + "/needs-you", seller).andReturn().getResponse().getContentAsString();
+    }
+
     /** Home and the collection show each card's picture: its current front, the image the card's own page links to. */
     @Test
     void listsLinkToEachCardsCurrentFrontPhoto() throws Exception {

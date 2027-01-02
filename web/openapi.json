@@ -709,6 +709,9 @@
           "nextStep" : {
             "type" : "string"
           },
+          "offer" : {
+            "$ref" : "#/components/schemas/CardStatusServiceLiveOffer"
+          },
           "sellersWord" : {
             "type" : "boolean"
           },
@@ -721,7 +724,19 @@
             "type" : "string"
           }
         },
-        "required" : [ "canOffer", "cardId", "condition", "deadline", "identity", "nextStep", "sellersWord", "stage", "waitingSince" ]
+        "required" : [ "canOffer", "cardId", "condition", "deadline", "identity", "nextStep", "offer", "sellersWord", "stage", "waitingSince" ]
+      },
+      "CardStatusServiceLiveOffer" : {
+        "properties" : {
+          "goodUntil" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "price" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ "goodUntil", "price" ]
       },
       "CardStatusServiceNeedsYou" : {
         "properties" : {
@@ -744,6 +759,9 @@
             "enum" : [ "LABEL_READY", "PAYMENT_DUE", "PAYMENT_CHECK", "CARD_RETURNING", "OFFER_EXPIRING", "OFFER_READY", "GET_OFFER", "RETAKE", "CONFIRM_CARD", "CHECKING" ],
             "type" : "string"
           },
+          "offer" : {
+            "$ref" : "#/components/schemas/CardStatusServiceLiveOffer"
+          },
           "sides" : {
             "items" : {
               "type" : "string"
@@ -751,7 +769,7 @@
             "type" : "array"
           }
         },
-        "required" : [ "cardId", "due", "frontUrl", "label", "need", "sides" ]
+        "required" : [ "cardId", "due", "frontUrl", "label", "need", "offer", "sides" ]
       },
       "CatalogControllerCardIdentificationView" : {
         "properties" : {
