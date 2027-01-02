@@ -232,6 +232,22 @@ function DigestToggle() {
 /** The one refusal the buyer fixes elsewhere, a missing ship-to address: link there. */
 const NO_ADDRESS = 'NO_BUYER_ADDRESS'
 
+/** The codes of a card whose offer no longer stands when it's priced again (the backend's OfferRefusal). */
+const LAPSED = new Set([
+  'PRICE_CHANGED', 'REASSESSED', 'LOT', 'NOT_IDENTIFIED', 'NOT_ASSESSED', 'PHOTOS_CHANGED', 'PROVIDER_RETIRED', 'NO_PRICE_TABLE', 'UNPRICED',
+  'DOUBTED', 'THIN_SALES', 'UNDER_MINIMUM', 'OVER_MAXIMUM',
+])
+
+/**
+ * Why an accept failed, for the buyer. Just before a sale the card is priced again, and a refusal there carries a code and
+ * words for the seller ("Get a new offer"), which a buyer can't do anything with.
+ */
+function whyNot(e: unknown) {
+  return e instanceof ApiError && e.code && LAPSED.has(e.code)
+    ? 'We checked the price again and it no longer stands, so we took the card off sale. You owe nothing for it.'
+    : errorText(e)
+}
+
 /** An accept that failed. @property unsure no clear answer came back, so the card may have been bought after all */
 type Refusal = { listingId: string; cardName: string; message: string; code?: string; unsure: boolean }
 
@@ -301,15 +317,16 @@ export function MarketPage() {
       const refusal: Refusal = {
         listingId,
         cardName: card.name,
-        message: errorText(e),
+        message: whyNot(e),
         code: e instanceof ApiError ? e.code : undefined,
         unsure: !(e instanceof ApiError) || e.status >= 500,
       }
       setFailed(refusal)
-      // A clear refusal settles an earlier try at the same card: the server gives its own buyer the deal again, not a refusal.
+      // A refusal about the card settles an earlier try at it: the server gives its own buyer the deal again. Others (403,
+      // CONFLICT) come before or instead of that check.
       const others = (all: Refusal[]) => all.filter((u) => u.listingId !== listingId)
       if (refusal.unsure) setUnsure((all) => [...others(all), refusal])
-      else if (!(e instanceof ApiError && [401, 408, 429].includes(e.status))) setUnsure(others)
+      else if (e instanceof ApiError && e.status === 409 && e.code !== 'CONFLICT') setUnsure(others)
     } finally {
       setBusy(false)
       setConfirming(null)
