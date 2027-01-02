@@ -9,7 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 
 interface SoldCompRepository extends JpaRepository<SoldComp, UUID> {
 
-    boolean existsBySourceAndExternalSaleId(String source, String externalSaleId);
+    Optional<SoldComp> findBySourceAndExternalSaleId(String source, String externalSaleId);
 
     boolean existsBySourceAndExternalSaleIdStartingWith(String source, String prefix);
 

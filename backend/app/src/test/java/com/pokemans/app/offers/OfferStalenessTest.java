@@ -90,7 +90,7 @@ class OfferStalenessTest {
             for (int i = 0; i < 8; i++) {
                 api.postJson("/api/admin/catalog-cards/" + catalog + "/comps", "{\"gradingCompany\":\"PSA\",\"grade\":" + grade
                         + ",\"price\":" + (grade == 10 ? 600 : 360) + ",\"soldOn\":\"" + TODAY.minusDays(1)
-                        + "\",\"listingType\":\"AUCTION\",\"marketplace\":\"eBay\"}", api.admin()).andExpect(status().isCreated());
+                        + "\",\"listingType\":\"AUCTION\",\"marketplace\":\"eBay\",\"copy\":" + (i + 1) + "}", api.admin()).andExpect(status().isCreated());
             }
         }
         api.postJson("/api/admin/catalog-cards/" + catalog + "/prices/refresh", "", api.admin()).andExpect(status().isOk());

@@ -142,9 +142,11 @@ class OfferSanityRunner {
         }
 
         // CSV comps, as the CSV import in the comp form would post them: graded sold rows for the card's number.
+        Map<List<String>, Integer> alike = new java.util.HashMap<>();
         for (String[] r : csv) {
             Card c = CSV_CARDS.stream().filter(x -> x.number().equals(r[2]) && x.name().equals(r[0])).findFirst().orElseThrow();
-            String url = r[9].startsWith("http") ? ",\"url\":\"" + r[9] + "\"" : "";
+            String url = r[9].startsWith("http") ? ",\"url\":\"" + r[9] + "\""
+                    : ",\"copy\":" + alike.merge(List.of(r).subList(0, 9), 1, Integer::sum);
             api.postJson("/api/admin/catalog-cards/" + catalogIds.get(c) + "/comps", "{\"gradingCompany\":\"" + r[3] + "\",\"grade\":" + r[4]
                     + ",\"price\":" + r[5] + ",\"soldOn\":\"" + r[6] + "\",\"listingType\":\"" + r[7] + "\",\"marketplace\":\"" + r[8]
                     + "\",\"note\":\"Imported from CSV\"" + url + "}", api.admin()).andExpect(status().isCreated());

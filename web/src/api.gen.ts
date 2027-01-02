@@ -3738,6 +3738,8 @@ export interface components {
             underMinimum: boolean;
         };
         PricingControllerCompRequest: {
+            /** Format: int32 */
+            copy: number;
             grade: number;
             /** @enum {string} */
             gradingCompany: "PSA" | "BGS" | "CGC" | "SGC" | "TAG" | "ACE";

@@ -9,6 +9,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -54,6 +56,8 @@ class PricingController {
      * a raw condition instead.
      *
      * @param marketplace where it sold, e.g. eBay, for the reviewer and the report
+     * @param copy        for a sale without a URL, which of the identical sales in one file this is, from 1 (the default):
+     *                    the second of two rows alike in every field is copy 2
      */
     record CompRequest(PriceSource.GradingCompany gradingCompany,
                        @DecimalMin("1") @DecimalMax("10") BigDecimal grade,
@@ -63,7 +67,8 @@ class PricingController {
                        @NotNull PriceSource.ListingType listingType,
                        @NotBlank @Size(max = 100) String marketplace,
                        URI url,
-                       @Size(max = 1000) String note) {
+                       @Size(max = 1000) String note,
+                       @Min(1) @Max(1000) Integer copy) {
     }
 
     record CompView(UUID id, String source, PriceSource.GradingCompany gradingCompany, BigDecimal grade,
@@ -136,16 +141,19 @@ class PricingController {
         if (request.url() != null && !listingUrl(request.url())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The listing URL must be an http or https link");
         }
-        // A listing entered twice is the same sale: key it by URL. Without a URL each entry is its own sale.
+        // A listing entered twice is the same sale: key it by URL. Without a URL, recordManual compares the sale itself.
         String externalId = request.url() == null ? "manual:" + UUID.randomUUID() : saleKey(request.url());
         PriceSource.Sale sale;
         try {
             sale = new PriceSource.Sale(CompIngestionService.MANUAL, externalId, catalogCardId, request.gradingCompany(),
                     request.grade(), request.rawCondition(), request.price(), properties.currency(), request.soldOn(),
                     request.url(), request.listingType(), details);
-            return view(ingestion.recordManual(sale));
+            return view(ingestion.recordManual(sale, request.copy() == null ? 1 : request.copy()));
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        } catch (CompIngestionService.AlreadyRecorded e) {
+            // 409, not 400: the CSV import counts it as already recorded, not as a row that failed.
+            throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
         } catch (DataIntegrityViolationException e) {
             // Two reviewers entering the same listing at once: the unique key catches the second.
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This sale is already recorded");

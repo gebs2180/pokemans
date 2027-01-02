@@ -4538,6 +4538,12 @@
       },
       "PricingControllerCompRequest" : {
         "properties" : {
+          "copy" : {
+            "format" : "int32",
+            "maximum" : 1000,
+            "minimum" : 1,
+            "type" : "integer"
+          },
           "grade" : {
             "maximum" : 10,
             "minimum" : 1,
@@ -4578,7 +4584,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "grade", "gradingCompany", "listingType", "marketplace", "note", "price", "rawCondition", "soldOn", "url" ]
+        "required" : [ "copy", "grade", "gradingCompany", "listingType", "marketplace", "note", "price", "rawCondition", "soldOn", "url" ]
       },
       "PricingControllerCompView" : {
         "properties" : {
