@@ -1302,6 +1302,131 @@ class OffersFlowTest {
         api.get("/api/orgs/" + orgId + "/collections/" + collectionId + "/status", buyer("Nosy Buyer")).andExpect(status().isNotFound());
     }
 
+    /** Posted and settled sales carry the price the buyer accepts, dated from the card's page; nothing in between does. */
+    @Test
+    void listsCarryThePriceOfAPostedOrPaidCardAndNothingInBetween() throws Exception {
+        String card = pricedCard("Sold in lists", 400);
+        assertThat(saleInLists(card)).isNull();
+        String offerId = TestApi.read(api.postJson(offers(card), "", seller).andExpect(status().isCreated()), "$.id");
+        assertThat(saleInLists(card)).isNull();
+        api.postJson("/api/orgs/" + orgId + "/ship-address", SELLER_ADDRESS, seller).andExpect(status().isCreated());
+
+        // Posted: the listing's end, which isn't the offer's. Withdrawn: nothing is for sale.
+        api.postJson(listings(card), "{\"offerId\":\"" + offerId + "\"}", seller).andExpect(status().isCreated());
+        String page = api.get(sale(card), seller).andReturn().getResponse().getContentAsString();
+        Object price = JsonPath.read(page, "$.offer.price");
+        assertThat(saleInLists(card)).containsEntry("price", price).containsEntry("forSaleUntil", JsonPath.read(page, "$.listing.expiresAt"))
+                .containsEntry("paidOn", null);
+        api.postJson("/api/orgs/" + orgId + "/listings/" + JsonPath.read(page, "$.listing.id") + "/withdraw", "", seller).andExpect(status().isOk());
+        assertThat(saleInLists(card)).isNull();
+
+        // Taken, shipped, raised with us, arrived, paid by the buyer's word alone: not settled, so no price.
+        api.postJson(listings(card), "{\"offerId\":\"" + offerId + "\"}", seller).andExpect(status().isCreated());
+        String listingId = TestApi.read(api.get(sale(card), seller), "$.listing.id");
+        JwtRequestPostProcessor buyer = buyer("Listed Buyer");
+        String buyerOrg = lastBuyerOrg;
+        address(buyerOrg, buyer, "Listed Buyer");
+        String mine = "/api/orgs/" + orgId + "/listings/" + listingId;
+        String deal = "/api/orgs/" + buyerOrg + "/deals/" + listingId;
+        api.postJson(accept(buyerOrg, listingId), "", buyer).andExpect(status().isOk());
+        assertThat(saleInLists(card)).isNull();
+        api.postJson(mine + "/shipped", "", seller).andExpect(status().isOk());
+        api.postJson(mine + "/dispute", "{\"note\":\"nothing yet\"}", seller).andExpect(status().isOk());
+        assertThat(saleInLists(card)).isNull();
+        api.postJson(deal + "/received", "{}", buyer).andExpect(status().isCreated());
+        assertThat(saleInLists(card)).isNull();
+        api.postJson(deal + "/paid", "{\"pricePaid\":" + price + "}", buyer).andExpect(status().isCreated());
+        assertThat(saleInLists(card)).isNull();
+
+        // Confirmed by the seller, and priced at what the buyer accepted, whatever an offer would be now.
+        api.postJson(mine + "/payment-confirmed", "", seller).andExpect(status().isOk());
+        priceLadder(catalogCard(card), 900);
+        assertThat(saleInLists(card)).containsEntry("price", price).containsEntry("forSaleUntil", null)
+                .containsEntry("paidOn", TestApi.read(api.get(sale(card), seller), "$.listing.progress.confirmedAt"));
+    }
+
+    @Test
+    void aSalePaidAtAnotherAmountOrSentBackCarriesNoPrice() throws Exception {
+        for (String end : List.of("/paid", "/returned")) {
+            String listingId = postedCard("Unsettled " + end, 400);
+            String card = jdbc.queryForObject("select card_item_id::text from sale_listing where id = ?::uuid", String.class, listingId);
+            JwtRequestPostProcessor buyer = buyer("Unsettled Buyer");
+            String deal = "/api/orgs/" + lastBuyerOrg + "/deals/" + listingId;
+            address(lastBuyerOrg, buyer, "Unsettled Buyer");
+            api.postJson(accept(lastBuyerOrg, listingId), "", buyer).andExpect(status().isOk());
+            shipped(listingId);
+            api.postJson("/api/orgs/" + orgId + "/listings/" + listingId + "/payment-confirmed", "", seller).andExpect(status().isOk());
+            assertThat(saleInLists(card)).isNotNull();
+            if (end.equals("/paid")) {
+                api.postJson(deal + "/received", "{}", buyer).andExpect(status().isCreated());
+                api.postJson(deal + end, "{\"pricePaid\":1,\"note\":\"we agreed less\"}", buyer).andExpect(status().isCreated());
+            } else {
+                api.postJson(deal + end, "{\"reason\":\"DOES_NOT_MATCH_PHOTOS\",\"note\":\"a crease\"}", buyer).andExpect(status().isCreated());
+            }
+            assertThat(saleInLists(card)).isNull();
+        }
+    }
+
+    /** Two tabs: the older of two offers is the one posted, so its price is the card's, on its page and in the lists. */
+    @Test
+    void aCardPostedOnAnOlderOfferShowsThatOffersPrice() throws Exception {
+        String card = pricedCard("Two tabs", 400);
+        String older = TestApi.read(api.postJson(offers(card), "", seller).andExpect(status().isCreated()), "$.id");
+        String newer = TestApi.read(api.postJson(offers(card), "", seller).andExpect(status().isCreated()), "$.id");
+        api.postJson("/api/orgs/" + orgId + "/ship-address", SELLER_ADDRESS, seller).andExpect(status().isCreated());
+        api.get(sale(card), seller).andExpect(jsonPath("$.offer.id").value(newer));
+        // Stored offers never change, so the two get their different prices from a third, made dearer and newest.
+        priceLadder(catalogCard(card), 410);
+        Object newest = JsonPath.read(api.postJson(offers(card), "", seller).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.price");
+
+        api.postJson(listings(card), "{\"offerId\":\"" + older + "\"}", seller).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.offer.id").value(older));
+        String page = api.get(sale(card), seller).andExpect(jsonPath("$.offer.id").value(older)).andReturn().getResponse().getContentAsString();
+        Object posted = JsonPath.read(page, "$.offer.price");
+        assertThat(posted).isNotEqualTo(newest);
+        assertThat(saleInLists(card)).containsEntry("price", posted);
+    }
+
+    /** Once the payment was raised, "I got paid" alone doesn't say how much: not with an amount from before, nor through us. */
+    @Test
+    void aSaleWhosePaymentWasRaisedCarriesNoPriceUntilAnAmountIsRecordedAfter() throws Exception {
+        for (List<String> steps : List.of(List.of("dispute"), List.of("dispute", "resolve"), List.of("received", "paid", "dispute", "resolve"),
+                List.of("received", "dispute", "confirm", "paid"))) {
+            String listingId = postedCard("Raised " + steps.size(), 400);
+            String card = jdbc.queryForObject("select card_item_id::text from sale_listing where id = ?::uuid", String.class, listingId);
+            Object price = saleInLists(card).get("price");
+            JwtRequestPostProcessor buyer = buyer("Settling Buyer");
+            address(lastBuyerOrg, buyer, "Settling Buyer");
+            api.postJson(accept(lastBuyerOrg, listingId), "", buyer).andExpect(status().isOk());
+            shipped(listingId);
+            String mine = "/api/orgs/" + orgId + "/listings/" + listingId;
+            String deal = "/api/orgs/" + lastBuyerOrg + "/deals/" + listingId;
+            for (String step : steps) {
+                (switch (step) {
+                    case "dispute" -> api.postJson(mine + "/dispute", "{\"note\":\"only part came\"}", seller);
+                    case "resolve" -> api.postJson("/api/admin/deals/" + listingId + "/resolve", "{\"reason\":\"Settled for less\"}", api.admin());
+                    case "confirm" -> api.postJson(mine + "/payment-confirmed", "", seller);
+                    case "received" -> api.postJson(deal + "/received", "{}", buyer);
+                    default -> api.postJson(deal + "/paid", "{\"pricePaid\":" + price + "}", buyer);
+                }).andExpect(status().is2xxSuccessful());
+            }
+            if (!steps.contains("confirm")) {
+                api.postJson(mine + "/payment-confirmed", "", seller).andExpect(status().isOk());
+            }
+            assertThat(saleInLists(card)).as(steps.toString()).isNull();
+        }
+    }
+
+    /** The card's sale in the collection's list, which has to be the one in its own status. */
+    private java.util.Map<String, Object> saleInLists(String card) throws Exception {
+        List<java.util.Map<String, Object>> listed = JsonPath.read(listedStatus(), "$[?(@.cardId == '" + card + "')].sale");
+        java.util.Map<String, Object> own = JsonPath.read(api.get("/api/orgs/" + orgId + "/cards/" + card + "/status", seller)
+                .andReturn().getResponse().getContentAsString(), "$.sale");
+        assertThat(listed).hasSize(1);
+        assertThat(listed.getFirst()).isEqualTo(own);
+        return own;
+    }
+
     private String catalogCard(String card) {
         return jdbc.queryForObject("select catalog_card_id::text from card_offer where card_item_id = ?::uuid limit 1", String.class, card);
     }

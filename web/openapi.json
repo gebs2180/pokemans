@@ -712,6 +712,9 @@
           "offer" : {
             "$ref" : "#/components/schemas/CardStatusServiceLiveOffer"
           },
+          "sale" : {
+            "$ref" : "#/components/schemas/CardStatusServiceSalePrice"
+          },
           "sellersWord" : {
             "type" : "boolean"
           },
@@ -724,7 +727,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "canOffer", "cardId", "condition", "deadline", "identity", "nextStep", "offer", "sellersWord", "stage", "waitingSince" ]
+        "required" : [ "canOffer", "cardId", "condition", "deadline", "identity", "nextStep", "offer", "sale", "sellersWord", "stage", "waitingSince" ]
       },
       "CardStatusServiceLiveOffer" : {
         "properties" : {
@@ -770,6 +773,22 @@
           }
         },
         "required" : [ "cardId", "due", "frontUrl", "label", "need", "offer", "sides" ]
+      },
+      "CardStatusServiceSalePrice" : {
+        "properties" : {
+          "forSaleUntil" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "paidOn" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "price" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ "forSaleUntil", "paidOn", "price" ]
       },
       "CatalogControllerCardIdentificationView" : {
         "properties" : {

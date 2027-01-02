@@ -46,35 +46,53 @@ class CardStatusService {
      * @param waitingSince while the card waits on us (identifying, assessing, pricing), since when; else null
      * @param offer    the offer while it can be taken up ({@link Stage#OFFERED}), else null: not once it has ended, been
      *                 withdrawn, posted or sold
+     * @param sale     the price of a card posted now, or sold and confirmed paid; else null, in particular between a buyer
+     *                 taking it and the seller confirming the payment, and for a card that came back
      */
     record CardStatus(UUID cardId, Stage stage, String identity, String nextStep, boolean canOffer, Assessments.Summary condition,
-                      Instant deadline, boolean sellersWord, Instant waitingSince, LiveOffer offer) {
+                      Instant deadline, boolean sellersWord, Instant waitingSince, LiveOffer offer,
+                      SalePrice sale) {
 
         CardStatus(UUID cardId, Stage stage, String identity, String nextStep, boolean canOffer) {
-            this(cardId, stage, identity, nextStep, canOffer, null, null, false, null, null);
+            this(cardId, stage, identity, nextStep, canOffer, null, null, false, null, null, null);
         }
 
         CardStatus withCondition(Assessments.Summary summary) {
-            return new CardStatus(cardId, stage, identity, nextStep, canOffer, summary, deadline, sellersWord, waitingSince, offer);
+            return new CardStatus(cardId, stage, identity, nextStep, canOffer, summary, deadline, sellersWord, waitingSince, offer, sale);
         }
 
         CardStatus withDeadline(Instant at) {
-            return new CardStatus(cardId, stage, identity, nextStep, canOffer, condition, at, sellersWord, waitingSince, offer);
+            return new CardStatus(cardId, stage, identity, nextStep, canOffer, condition, at, sellersWord, waitingSince, offer, sale);
         }
 
         CardStatus withSellersWord(boolean waiting) {
-            return new CardStatus(cardId, stage, identity, nextStep, canOffer, condition, deadline, waiting, waitingSince, offer);
+            return new CardStatus(cardId, stage, identity, nextStep, canOffer, condition, deadline, waiting, waitingSince, offer, sale);
         }
 
         CardStatus withWaitingSince(Instant since) {
-            return new CardStatus(cardId, stage, identity, nextStep, canOffer, condition, deadline, sellersWord, since, offer);
+            return new CardStatus(cardId, stage, identity, nextStep, canOffer, condition, deadline, sellersWord, since, offer, sale);
         }
 
         /** The offer's own price and end, from the row its page reads. */
         CardStatus withOffer(CardOffer o) {
             return new CardStatus(cardId, stage, identity, nextStep, canOffer, condition, o.getExpiresAt(), sellersWord, waitingSince,
-                    new LiveOffer(o.getPrice(), o.getExpiresAt()));
+                    new LiveOffer(o.getPrice(), o.getExpiresAt()), sale);
         }
+
+        CardStatus withSale(SalePrice at) {
+            return new CardStatus(cardId, stage, identity, nextStep, canOffer, condition, deadline, sellersWord, waitingSince, offer, at);
+        }
+    }
+
+    /**
+     * What a posted card is for sale at, or a sold one was paid at: the price of the offer its listing was posted with, which
+     * is what the buyer accepts. Exactly one of the dates is set, and says which.
+     *
+     * @param price        the price posted
+     * @param forSaleUntil while it's posted and nobody has taken it: when the listing ends
+     * @param paidOn       once the seller confirmed they got paid: when they did
+     */
+    record SalePrice(BigDecimal price, Instant forSaleUntil, Instant paidOn) {
     }
 
     /**
@@ -211,7 +229,8 @@ class CardStatusService {
         // (the card as it was offered): valuing it again would cost a valuation per card on every list (review finding 9).
         ListingStateMachine.Progress deal = ListingStateMachine.progress(history);
         if (listed == ListingStateMachine.Status.ACCEPTED) {
-            return afterTheSale(cardId, offeredAs(listing.orElseThrow()), deal, listing.orElseThrow().getId());
+            return afterTheSale(cardId, offeredAs(listing.orElseThrow()), deal, listing.orElseThrow().getId())
+                    .withSale(paid(listing.orElseThrow(), history, deal));
         }
         if (listed == ListingStateMachine.Status.BACK && deal.held()) {
             return new CardStatus(cardId, Stage.RETURNED, offeredAs(listing.orElseThrow()), ListingStateMachine.HELD, false);
@@ -219,7 +238,8 @@ class CardStatusService {
         if (listed == ListingStateMachine.Status.OPEN) {
             return new CardStatus(cardId, Stage.LISTED, offeredAs(listing.orElseThrow()),
                     "Posted to buyers: the first to accept buys it at the price.", false)
-                    .withDeadline(listing.orElseThrow().getExpiresAt());
+                    .withDeadline(listing.orElseThrow().getExpiresAt())
+                    .withSale(new SalePrice(postedPrice(listing.orElseThrow()), listing.orElseThrow().getExpiresAt(), null));
         }
         // A card that came back can't go out again on the offer it sold at.
         UUID soldAt = listed == ListingStateMachine.Status.BACK ? listing.get().getOfferId() : null;
@@ -333,6 +353,47 @@ class CardStatusService {
 
     private static Instant latest(Instant... times) {
         return Stream.of(times).filter(Objects::nonNull).max(Comparator.naturalOrder()).orElse(null);
+    }
+
+    /** The price the listing was posted at: its own offer's, whatever offers came later. */
+    private BigDecimal postedPrice(SaleListing listing) {
+        return offers.price(listing.getOfferId());
+    }
+
+    /**
+     * The sale once it's settled: the seller confirmed the payment, the card didn't go back, and nobody recorded a different
+     * amount. Null in every state where "paid" or the price could be wrong: on its way, the buyer alone saying they paid, a
+     * payment raised with us ({@link #amountInDoubt}), and deals under the per-grade offers that came before, which were paid
+     * by the grade on arrival.
+     */
+    private SalePrice paid(SaleListing listing, List<ListingEvent> history, ListingStateMachine.Progress deal) {
+        if (deal.stage() != ListingStateMachine.DealStage.PAID || deal.confirmedAt() == null || amountInDoubt(history)
+                || history.stream().anyMatch(e -> e.getType() == ListingEvent.Type.INSPECTED)) {
+            return null;
+        }
+        BigDecimal price = postedPrice(listing);
+        boolean otherAmount = deal.pricePaid() != null && deal.pricePaid().compareTo(price) != 0;
+        return otherAmount ? null : new SalePrice(price, null, deal.confirmedAt());
+    }
+
+    /**
+     * The seller raised the payment, and the buyer recorded no amount between that and the seller's "I got paid": whatever
+     * it was settled at, no row both sides saw says how much. An amount recorded after the seller confirmed is the buyer's
+     * word alone.
+     */
+    private static boolean amountInDoubt(List<ListingEvent> oldestFirst) {
+        boolean doubt = false;
+        for (ListingEvent e : oldestFirst) {
+            switch (e.getType()) {
+                case DISPUTED, RESOLVED -> doubt = true;
+                case PAID -> doubt = false;
+                case PAYMENT_CONFIRMED -> {
+                    return doubt;
+                }
+                default -> { }
+            }
+        }
+        return doubt;
     }
 
     /** The card as identified when the listing's offer was made. */
