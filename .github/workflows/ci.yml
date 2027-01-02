@@ -42,6 +42,11 @@ jobs:
       - name: Analysis script tests
         run: for d in $(dirname */test_*.py | sort -u); do (cd "$d" && python3 -m unittest) || exit 1; done
         working-directory: analysis
+      # The real backup and restore scripts against every migration: a schema the dump can't be restored from, or a
+      # backup image that no longer builds, fails here rather than on the night it's needed.
+      - name: Backup and restore round trip
+        run: bash deploy/backup/roundtrip-test.sh
+        working-directory: ${{ github.workspace }}
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

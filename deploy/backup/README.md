@@ -11,12 +11,13 @@ the server can write backups but never read them, and anything that decrypts run
 |---|---|---|
 | `schedule.sh` | server | The container's main process. Runs `backup.sh` daily at `BACKUP_AT` (UTC), then `backup-check.sh` if the backup succeeded. |
 | `backup.sh` | server | Refuses to run without a valid `BACKUP_AGE_RECIPIENT`. `pg_dump`, encrypted, to `postgres/pokemans-<time>.dump.age` with a plain row count per table (`.counts`); each photo over an hour old not yet copied, encrypted, to `photos-age/<key>.age`; then the same to the off-site remote when it's set. Never deletes. |
-| `backup-check.sh` | server | The newest dump is there, under 26 h old and starts with the age header; it has its `.counts`; every photo over 2 h old has an encrypted copy; and off-site holds the same. Reports plain-text backups left from before encryption. |
+| `backup-check.sh` | server | The newest dump is there, under 26 h old and starts with the age header; it has its `.counts`; every photo over 2 h old has an encrypted copy; and off-site holds the same. Reports plain-text backups left from before encryption. Warns when the server's disk is 85% full or more. |
 | `restore-test.sh` | your machine | Decrypts the newest dump (`AGE_IDENTITY`), restores it into a throwaway Postgres in the container, compares row counts with `.counts`, fails if a table has fewer rows or `org`, `app_user`, `card_item`, `photo` restored empty, and decrypts the five newest photos. |
 | `decrypt-dump.sh` | your machine | Disaster recovery: decrypts the newest (or a named) dump to a mounted folder, for `scp` to the server. |
 | `restore-photos.sh` | your machine | Disaster recovery: decrypts every encrypted photo missing from the photo bucket and uploads it, never overwriting. |
+| `roundtrip-test.sh` | CI, or any checkout with Docker | Not in the image. Builds it, applies every migration to a throwaway Postgres, and runs the scripts above against local folders in place of R2: a backup, its check, the restore test, the documented `pg_restore`, a lost photo, and the two failures that must be caught. |
 
-Pings, each `/start` then success or `/fail`: `BACKUP_HEALTHCHECK_URL` (daily), `BACKUP_CHECK_HEALTHCHECK_URL` (daily) and,
+Pings, each `/start` then success or `/fail`: `BACKUP_HEALTHCHECK_URL` (daily), `BACKUP_CHECK_HEALTHCHECK_URL` (daily), the optional `DISK_HEALTHCHECK_URL` (daily; success or `/fail`, no `/start`) and,
 from your local `restore-test.env`, `RESTORE_TEST_HEALTHCHECK_URL` (monthly). The commands for the scripts that run on your
 machine are in [docs/hosting.md](../../docs/hosting.md#restore-test). `AGE_IDENTITY` comes from the clipboard into one
 PowerShell window's environment and goes to `age` through a pipe, so the private key is never written to a file.

@@ -1,7 +1,7 @@
 name: Images
 
-# Builds the production images on every push to main and pushes them to GHCR, tagged with the commit SHA and
-# `main`, so the server pulls a built image instead of building one, and can roll back to an earlier SHA
+# Builds the production images on every push to main and pushes them to GHCR, tagged with the commit SHA (and
+# `main` while that commit is still the tip of main), so the server pulls a built image instead of building one, and can roll back to an earlier SHA
 # (deploy/deploy.sh, docs/hosting.md "Day to day"). The packages are private; the server logs in with a
 # read-only token.
 on:
@@ -13,8 +13,11 @@ on:
 permissions:
   contents: read
 
+# A group per commit: every push to main gets images for its head commit (a merge commit, here), so any merge can
+# be deployed or rolled back to. In one group, a merge that arrives while another is building replaces the build
+# that was waiting.
 concurrency:
-  group: images-${{ github.ref }}
+  group: images-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -60,9 +63,7 @@ jobs:
           context: ${{ matrix.context }}
           pull: true
           push: true
-          tags: |
-            ghcr.io/${{ github.repository_owner }}/pokemans-${{ matrix.name }}:${{ github.sha }}
-            ghcr.io/${{ github.repository_owner }}/pokemans-${{ matrix.name }}:main
+          tags: ghcr.io/${{ github.repository_owner }}/pokemans-${{ matrix.name }}:${{ github.sha }}
           # The source label links each package to this repository.
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
@@ -75,3 +76,19 @@ jobs:
             VITE_COLLATERAL_ENABLED=false
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,scope=${{ matrix.name }},mode=max
+      # Builds of different commits can finish in any order, so only the tip of main moves the `main` tag. If the tip's build fails,
+      # the tag stays on an older commit until the next merge or a re-run.
+      - name: Tag as main
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/pokemans-${{ matrix.name }}
+        run: |
+          tip=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ -z "$tip" ]; then
+            echo "::error::Couldn't read the tip of main"
+            exit 1
+          fi
+          if [ "$tip" = "$GITHUB_SHA" ]; then
+            docker buildx imagetools create --tag "$IMAGE:main" "$IMAGE:$GITHUB_SHA"
+          else
+            echo "main has moved on to $tip: leaving the main tag to its build"
+          fi

@@ -125,6 +125,9 @@ services:
       # After each backup, backup-check.sh checks it's there, recent and encrypted. The restore test needs the
       # private key, so it runs on Zach's machine (backup/restore-test.sh), not here.
       BACKUP_CHECK_HEALTHCHECK_URL: ${BACKUP_CHECK_HEALTHCHECK_URL:-}
+      # Optional check of its own for "the disk is filling up"; without it the backup check fails instead.
+      DISK_HEALTHCHECK_URL: ${DISK_HEALTHCHECK_URL:-}
+      DISK_WARN_PERCENT: ${DISK_WARN_PERCENT:-85}
       # Optional off-site copy on another provider and account (backup/README.md). Off unless both are set.
       OFFSITE_REMOTE: ${OFFSITE_REMOTE:-}
       OFFSITE_PATH: ${OFFSITE_PATH:-}
