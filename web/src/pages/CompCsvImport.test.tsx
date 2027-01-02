@@ -60,6 +60,31 @@ describe('compsFromCsv', () => {
   })
 })
 
+describe('links and identical sales in a CSV', () => {
+  const read = (...rows: string[]) => compsFromCsv(['grader,grade,price,sold_on,listing_type,marketplace,url', ...rows].join('\n'), null, '2026-10-21')
+
+  it('numbers sales alike in every field, which can both be real', () => {
+    const rows = read(
+      'PSA,9,100,2026-10-01,AUCTION,eBay,',
+      'psa,9.0,$100.00,2026-10-01,auction,EBAY,',
+      'PSA,9,100,2026-10-02,AUCTION,eBay,',
+      'PSA,9,100,2026-10-01,AUCTION,eBay,https://www.ebay.com/itm/1',
+      'PSA,9,100,2026-10-01,AUCTION,eBay,',
+    )
+    // A linked sale is told apart by its link, so it has no number and takes none.
+    expect(rows.map((r) => r.comp!.copy)).toEqual([1, 2, 1, undefined, 3])
+  })
+
+  it('completes a link without https://, and leaves a row out when its link is no address', () => {
+    const url = (link: string) => read(`PSA,9,100,2026-10-01,AUCTION,eBay,${link}`)[0]
+    expect(url('www.ebay.com/itm/123').comp!.url).toBe('https://www.ebay.com/itm/123')
+    expect(url('HTTP://ebay.com/itm/123').comp!.url).toBe('HTTP://ebay.com/itm/123')
+    for (const bad of ['see notes', 'n/a', 'javascript:alert(1)', 'https://', 'https://ebay.com/a b', 'ebay.com', 'https://www.ebay.com/']) {
+      expect(url(bad), bad).toMatchObject({ comp: null, skipped: 'its link is not a listing\'s web address: fix it, or leave it empty' })
+    }
+  })
+})
+
 describe('CompCsvImport', () => {
   it('saves each row as a manual comp, counting ones already recorded', async () => {
     const user = userEvent.setup()

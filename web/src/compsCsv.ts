@@ -57,6 +57,24 @@ function exportedMoney(text: string) {
 }
 
 /**
+ * A listing's link, with the https:// a spreadsheet may leave off; undefined for text that isn't one. The link is how the
+ * same sale is recognised when it's entered again, so it's never dropped quietly.
+ */
+function listingUrl(text: string): string | null | undefined {
+  if (text === '') return null
+  const full = /^https?:\/\//i.test(text) ? text : /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/|$)/i.test(text) ? `https://${text}` : ''
+  if (/\s/.test(full) || !URL.canParse(full)) return undefined
+  // A site's front page is no sale's own link: every row with it would count as the same sale.
+  const { pathname, search } = new URL(full)
+  return pathname !== '/' || search !== '' ? full : undefined
+}
+
+/** What the server compares two sales without a link by. */
+function saleKey({ gradingCompany, grade, price, soldOn, listingType, marketplace }: CompRequest) {
+  return JSON.stringify([gradingCompany, grade, price, soldOn, listingType, marketplace.trim().toLowerCase()])
+}
+
+/**
  * Comps from a CSV with the columns of comps.csv: card, set, number, grader, grade, price, sold_on,
  * listing_type, marketplace, url. Rows for another card number, without a sold date, or that aren't a
  * graded sale are left out with the reason: only sold listings, never asking prices.
@@ -73,6 +91,7 @@ export function compsFromCsv(text: string, number: string | null, today: string)
     return [{ line: 1, comp: null, skipped: `The header has no ${missing.join(', ')} column.`, label: header.join(',') }]
   }
   const get = (r: string[], name: string) => (col[name] === undefined ? '' : (r[col[name]] ?? '').trim())
+  const copies = new Map<string, number>()
   return rows.map((r, i) => {
     const line = i + 2
     const grader = get(r, 'grader').toUpperCase() as GradingCompany
@@ -89,22 +108,23 @@ export function compsFromCsv(text: string, number: string | null, today: string)
     if (Number.isNaN(price) && get(r, 'price')) return skip('the price is not an amount like 1,234.50')
     if (!(price > 0)) return skip('no price')
     const type = get(r, 'listing_type').toUpperCase() as ListingType
-    const url = get(r, 'url')
-    return {
-      line,
-      label,
-      skipped: null,
-      comp: {
-        gradingCompany: grader,
-        grade,
-        rawCondition: null,
-        price,
-        soldOn,
-        listingType: LISTING_TYPES.includes(type) ? type : 'UNKNOWN',
-        marketplace: get(r, 'marketplace') || 'Unknown',
-        url: /^https?:\/\//i.test(url) ? url : null,
-        note: 'Imported from CSV',
-      },
+    const url = listingUrl(get(r, 'url'))
+    if (url === undefined) return skip('its link is not a listing's web address: fix it, or leave it empty')
+    const comp: CompRequest = {
+      gradingCompany: grader,
+      grade,
+      rawCondition: null,
+      price,
+      soldOn,
+      listingType: LISTING_TYPES.includes(type) ? type : 'UNKNOWN',
+      marketplace: get(r, 'marketplace') || 'Unknown',
+      url,
+      note: 'Imported from CSV',
     }
+    if (url === null) {
+      comp.copy = (copies.get(saleKey(comp)) ?? 0) + 1
+      copies.set(saleKey(comp), comp.copy)
+    }
+    return { line, label, skipped: null, comp }
   })
 }
