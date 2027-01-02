@@ -77,13 +77,13 @@ describe('Home', () => {
   })
 
   it('lists what needs the seller, soonest first, each with its date', async () => {
-    const offer: NeedsYouItem = { cardId: 'a', label: 'Mew', need: 'OFFER_READY', due: '2026-12-20T12:00:00Z', sides: [] }
-    const ending: NeedsYouItem = { cardId: 'b', label: 'Eevee', need: 'OFFER_EXPIRING', due: '2099-12-03T12:00:00Z', sides: [] }
-    const label: NeedsYouItem = { cardId: 'c', label: 'Pikachu', need: 'LABEL_READY', due: '2099-11-05T12:00:00Z', sides: [] }
-    const retake: NeedsYouItem = { cardId: 'd', label: 'Snorlax', need: 'RETAKE', due: null, sides: ['FRONT', 'BACK'] }
-    const ready: NeedsYouItem = { cardId: 'e', label: 'Lapras', need: 'GET_OFFER', due: null, sides: [] }
-    const confirm: NeedsYouItem = { cardId: 'f', label: 'New card', need: 'CONFIRM_CARD', due: null, sides: [] }
-    const checking: NeedsYouItem = { cardId: 'g', label: 'Gengar', need: 'CHECKING', due: '2026-11-20T12:00:00Z', sides: [] }
+    const offer: NeedsYouItem = { cardId: 'a', label: 'Mew', need: 'OFFER_READY', due: '2026-12-20T12:00:00Z', sides: [], frontUrl: null }
+    const ending: NeedsYouItem = { cardId: 'b', label: 'Eevee', need: 'OFFER_EXPIRING', due: '2099-12-03T12:00:00Z', sides: [], frontUrl: null }
+    const label: NeedsYouItem = { cardId: 'c', label: 'Pikachu', need: 'LABEL_READY', due: '2099-11-05T12:00:00Z', sides: [], frontUrl: null }
+    const retake: NeedsYouItem = { cardId: 'd', label: 'Snorlax', need: 'RETAKE', due: null, sides: ['FRONT', 'BACK'], frontUrl: null }
+    const ready: NeedsYouItem = { cardId: 'e', label: 'Lapras', need: 'GET_OFFER', due: null, sides: [], frontUrl: null }
+    const confirm: NeedsYouItem = { cardId: 'f', label: 'New card', need: 'CONFIRM_CARD', due: null, sides: [], frontUrl: null }
+    const checking: NeedsYouItem = { cardId: 'g', label: 'Gengar', need: 'CHECKING', due: '2026-11-20T12:00:00Z', sides: [], frontUrl: null }
     stub(seller([retake, offer, checking, ready, ending, label, confirm]))
     page('/')
     const needs = await screen.findByRole('region', { name: 'Needs you' })
@@ -100,8 +100,42 @@ describe('Home', () => {
     expect(within(needs).getByText("We're checking 1 card. We'll email you when each offer is ready.")).toBeInTheDocument()
   })
 
+  it('opens on the card that needs the seller first, when it comes with a photo', async () => {
+    stub(seller([
+      { cardId: 'a', label: 'Mew', need: 'GET_OFFER', due: null, sides: [], frontUrl: 'https://photos.example/mew.jpg' },
+      { cardId: 'c', label: 'Pikachu', need: 'LABEL_READY', due: '2099-11-05T12:00:00Z', sides: [], frontUrl: 'https://photos.example/pikachu.jpg' },
+    ]))
+    page('/')
+    const needs = await screen.findByRole('region', { name: 'Needs you' })
+    expect(within(needs).getAllByTestId('card-hero')).toHaveLength(1)
+    const [first, second] = within(needs).getAllByRole('listitem')
+    expect(within(first).getByTestId('card-hero')).toBeInTheDocument()
+    expect(within(first).getByRole('link', { name: 'Pikachu' })).toHaveAttribute('href', '/orgs/org1/cards/c')
+    expect(second).toHaveTextContent('Mew')
+  })
+
+  it.each([null, 'javascript:alert(1)'])('is a plain list when the first has no photo to show (%s)', async (frontUrl) => {
+    stub(seller([{ cardId: 'c', label: 'Pikachu', need: 'LABEL_READY', due: '2099-11-05T12:00:00Z', sides: [], frontUrl }]))
+    page('/')
+    expect(await screen.findByRole('link', { name: 'Pikachu' })).toBeInTheDocument()
+    expect(screen.queryByTestId('card-hero')).not.toBeInTheDocument()
+  })
+
+  it('shows the cards as pictures once the list has one, and a card without one keeps its place', async () => {
+    const card = (id: string, label: string, frontUrl: string | null) => ({ id, label, named: true, lot: false, quantity: 1, captureComplete: true, missingSides: [], photos: [], frontUrl, photosFrozen: null })
+    stub({ ...seller(), '/collections/c1': { ...binder, cards: [card('a', 'Mew', 'https://photos.example/mew.jpg'), card('b', 'Eevee', null)] } })
+    page('/')
+    await screen.findByRole('link', { name: 'Mew' })
+    expect([...document.querySelectorAll('.card-picture')].map((el) => el.getAttribute('src'))).toEqual(['https://photos.example/mew.jpg', null])
+    expect(screen.getByRole('button', { name: 'Add card' })).toBeInTheDocument()
+    expect(screen.getByText(/worth \$25 or more/)).toBeInTheDocument()
+    // A link that has stopped working leaves the card's shape, not a broken image.
+    act(() => void document.querySelector('img.card-picture')!.dispatchEvent(new Event('error')))
+    expect(document.querySelector('img.card-picture')).toBeNull()
+  })
+
   it("doesn't call a passed ship-by date a date to ship by", async () => {
-    stub(seller([{ cardId: 'c', label: 'Pikachu', need: 'LABEL_READY', due: '2026-01-05T12:00:00Z', sides: [] }]))
+    stub(seller([{ cardId: 'c', label: 'Pikachu', need: 'LABEL_READY', due: '2026-01-05T12:00:00Z', sides: [], frontUrl: null }]))
     page('/')
     expect(await screen.findByText('Was due Jan 5')).toBeInTheDocument()
     expect(screen.getByText(/ship-by date has passed/)).toBeInTheDocument()
@@ -109,10 +143,10 @@ describe('Home', () => {
 
   it('asks about what comes after shipping', async () => {
     stub(seller([
-      { cardId: 'a', label: 'Mew', need: 'PAYMENT_DUE', due: '2099-11-09T12:00:00Z', sides: [] },
-      { cardId: 'b', label: 'Eevee', need: 'PAYMENT_DUE', due: '2026-01-09T12:00:00Z', sides: [] },
-      { cardId: 'c', label: 'Pikachu', need: 'PAYMENT_CHECK', due: null, sides: [] },
-      { cardId: 'd', label: 'Snorlax', need: 'CARD_RETURNING', due: null, sides: [] },
+      { cardId: 'a', label: 'Mew', need: 'PAYMENT_DUE', due: '2099-11-09T12:00:00Z', sides: [], frontUrl: null },
+      { cardId: 'b', label: 'Eevee', need: 'PAYMENT_DUE', due: '2026-01-09T12:00:00Z', sides: [], frontUrl: null },
+      { cardId: 'c', label: 'Pikachu', need: 'PAYMENT_CHECK', due: null, sides: [], frontUrl: null },
+      { cardId: 'd', label: 'Snorlax', need: 'CARD_RETURNING', due: null, sides: [], frontUrl: null },
     ]))
     page('/')
     expect(await screen.findByText('Buyer pays by Nov 9')).toBeInTheDocument()

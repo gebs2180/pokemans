@@ -43,6 +43,7 @@ const card = (over: Partial<CardView> = {}): CardView => ({
       retakeReasons: [{ code: 'DUPLICATE', message: 'This exact image was already uploaded for another card.' }],
     }),
   ],
+  frontUrl: null,
   photosFrozen: null,
   ...over,
 })

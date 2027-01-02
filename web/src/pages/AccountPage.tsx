@@ -1,3 +1,4 @@
+import { useAuth0 } from '@auth0/auth0-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { apiPath, ORG_TYPE_LABEL, useApi, type BuyingState, type Me, type ShipAddress } from '../api'
@@ -15,6 +16,7 @@ const EMPTY = { name: '', street1: '', street2: '', city: '', state: '', zip: ''
  */
 export function AccountPage() {
   const api = useApi()
+  const { user } = useAuth0()
   const me = useLoad(() => api<Me>('GET', '/api/me'), [api])
   const buying = useLoad(() => api<BuyingState>('GET', '/api/me/buying'), [api])
 
@@ -31,6 +33,8 @@ export function AccountPage() {
   return (
     <>
       <h1>Your account</h1>
+      {/* The header has no room for it on a phone. */}
+      {user?.email && <p className="muted">Signed in as {user.email}</p>}
       <RefreshError message={buying.refreshError ?? me.refreshError} onRetry={refresh} />
       <section className="panel" aria-labelledby="selling">
         <h2 id="selling">Selling</h2>
