@@ -17,10 +17,13 @@ export function NewCardPage() {
   const [step, setStep] = useState<UploadStep | null>(null)
   const [pair, setPair] = useState<[File, File] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Photos for a card that couldn't be made, kept: many phones don't save a photo taken here.
+  const [kept, setKept] = useState<[File, File | null] | null>(null)
   if (kind !== 'batches' && kind !== 'collections') return <NotFound />
 
   async function start(front: File, back: File | null) {
     setPair(null)
+    setKept(null)
     setError(null)
     setStep('UPLOADING')
     let cardId: string | null = null
@@ -37,6 +40,7 @@ export function NewCardPage() {
       if (!cardId) {
         setStep(null)
         setError(message(err))
+        setKept([front, back])
         return
       }
       // Once the card exists, its own page says what went wrong and takes the retry.
@@ -70,9 +74,14 @@ export function NewCardPage() {
         </div>
         <p className="muted small">The side with the artwork and name. Or choose both photos at once, the front then the back.</p>
         {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
+          <div className="alert alert-danger" role="alert">
+            <p>{error}</p>
+            {kept && (
+              <button type="button" className="link" onClick={() => void start(...kept)}>
+                {kept[1] ? 'Use the same photos again' : 'Use the same photo again'}
+              </button>
+            )}
+          </div>
         )}
         {step ? (
           <Loading>{STEP_WORDS[step]}</Loading>
