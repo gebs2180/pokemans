@@ -41,7 +41,7 @@ export function HowPriced({ offer }: { offer: Offer }) {
       <p className="small">{confidenceInWords(offer)}</p>
       <details className="disclosure">
         <summary>How we priced it</summary>
-        <div className="scroll">
+        <div className="scroll stacks">
           <table className="table ladder slip">
             <thead>
               <tr>
@@ -55,20 +55,20 @@ export function HowPriced({ offer }: { offer: Offer }) {
             <tbody>
               {likely.map((r, i) => (
                 <tr key={r.grade}>
-                  <td>PSA {r.grade}</td>
-                  <td>{Math.round(r.probability * 100)}%</td>
-                  {sold && <td>{soldFor(sold.find((s) => s.grade === r.grade))}</td>}
-                  <td>{money(r.price)}</td>
-                  <td>{money(cents[i] / 100)}</td>
+                  <td data-label="If it's a">PSA {r.grade}</td>
+                  <td data-label="Chance">{Math.round(r.probability * 100)}%</td>
+                  {sold && <td data-label="Recently sold for">{soldFor(sold.find((s) => s.grade === r.grade))}</td>}
+                  <td data-label="Worth to a buyer">{money(r.price)}</td>
+                  <td data-label="Counts for">{money(cents[i] / 100)}</td>
                 </tr>
               ))}
               {lower && (
                 <tr>
-                  <td>PSA {lower.grade} or lower</td>
-                  <td>0%</td>
+                  <td data-label="If it's a">PSA {lower.grade} or lower</td>
+                  <td data-label="Chance">0%</td>
                   {sold && <td />}
-                  <td className="muted">not counted</td>
-                  <td>{money(0)}</td>
+                  <td data-label="Worth to a buyer" className="muted">not counted</td>
+                  <td data-label="Counts for">{money(0)}</td>
                 </tr>
               )}
             </tbody>
