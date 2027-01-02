@@ -147,14 +147,17 @@ export function OfferPanel({
   const [confirming, setConfirming] = useState<'sell' | 'withdraw' | null>(null)
   const [editingAddress, setEditingAddress] = useState(false)
 
-  async function act(method: string, path: string, body?: unknown) {
+  /** Runs an action and reloads; false when it was refused or never got through, with the reason on the page. */
+  async function act(method: string, path: string, body?: unknown): Promise<boolean> {
     setActionError(null)
     setBusy(true)
     setConfirming(null)
     try {
       await api(method, path, body)
+      return true
     } catch (e) {
       setActionError(message(e))
+      return false
     } finally {
       setBusy(false)
       // After a refusal too: it usually means the sale moved on, and the panel must show where it is now.

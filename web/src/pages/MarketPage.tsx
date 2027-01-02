@@ -428,15 +428,21 @@ export function DealsPage() {
     () => api<BuyerOutcomeRecord>('GET', apiPath`/api/orgs/${orgId}/deal-outcomes`),
     [api, orgId],
   )
-  const [labelError, setLabelError] = useState<string | null>(null)
+  // By the deal it's about: on a phone the top of the list is off-screen.
+  const [labelError, setLabelError] = useState<{ listingId: string; message: string } | null>(null)
+  const [retrying, setRetrying] = useState<string | null>(null)
 
   async function retryLabel(listingId: string) {
     setLabelError(null)
+    setRetrying(listingId)
     try {
       await api('POST', apiPath`/api/orgs/${orgId}/deals/${listingId}/label`)
-      reload()
     } catch (e) {
-      setLabelError(errorText(e))
+      setLabelError({ listingId, message: errorText(e) })
+    } finally {
+      setRetrying(null)
+      // After a failure too: no answer may still mean the label was bought.
+      reload()
     }
   }
 
@@ -453,7 +459,6 @@ export function DealsPage() {
         }}
       />
       {record && <OutcomeRecord record={record} />}
-      {labelError && <p className="error" role="alert">{labelError}</p>}
       {!data && <Loading />}
       {data?.length === 0 && (
         <EmptyState title="You haven't bought any cards yet.">
@@ -519,10 +524,11 @@ export function DealsPage() {
             <div className="alert alert-warning">
               <p>No label yet.</p>
               <div className="actions">
-                <button className="secondary" onClick={() => retryLabel(deal.listingId)}>
+                <button className="secondary" onClick={() => retryLabel(deal.listingId)} disabled={retrying !== null} aria-busy={retrying === deal.listingId}>
                   Try the label again
                 </button>
               </div>
+              {labelError?.listingId === deal.listingId && <p className="error" role="alert">{labelError.message}</p>}
             </div>
           )}
           {deal.outcome ? (
@@ -615,8 +621,9 @@ function DealOutcome({ deal, path, onSaved }: { deal: Deal; path: string; onSave
  * @param path the deal's API path
  * @param price the firm price: paying anything else needs a reason
  * @param confirmed the seller already said they got paid, so recording the price is optional
+ * @param onSaved reloads the deal; recorded is false after a failure, when the form keeps what was typed
  */
-export function PaidForm({ path, price, confirmed = false, onSaved }: { path: string; price: number; confirmed?: boolean; onSaved: () => void }) {
+export function PaidForm({ path, price, confirmed = false, onSaved }: { path: string; price: number; confirmed?: boolean; onSaved: (recorded: boolean) => void }) {
   const api = useApi()
   const [paid, setPaid] = useState(String(price))
   const [note, setNote] = useState('')
@@ -636,9 +643,11 @@ export function PaidForm({ path, price, confirmed = false, onSaved }: { path: st
     setBusy(true)
     try {
       await api('POST', `${path}/paid`, { pricePaid: parseMoney(paid), note: note || null })
-      onSaved()
+      onSaved(true)
     } catch (err) {
       setError(errorText(err))
+      // If the answer was lost on the way, the deal shows it was recorded after all.
+      onSaved(false)
     } finally {
       setBusy(false)
     }
@@ -707,8 +716,9 @@ export function PaidForm({ path, price, confirmed = false, onSaved }: { path: st
  * step of its own, since the buyer has days to pay (the policy's payWithinDays).
  *
  * @param path the deal's API path: the buyer's, or the admin's (which adds ?buyerOrgId and needs a note)
+ * @param onSaved reloads the deal; recorded is false after a failure, when the form keeps what was typed
  */
-export function ArrivalForm({ path, onSaved, noteRequired = false }: { path: string; onSaved: () => void; noteRequired?: boolean }) {
+export function ArrivalForm({ path, onSaved, noteRequired = false }: { path: string; onSaved: (recorded: boolean) => void; noteRequired?: boolean }) {
   const policy = usePolicy()
   const api = useApi()
   // Hidden behind "It arrived", so nothing can be recorded the minute a card is bought. The admin came here to record one.
@@ -742,9 +752,11 @@ export function ArrivalForm({ path, onSaved, noteRequired = false }: { path: str
       } else {
         await api('POST', `${base}/received${suffix}`, { note: note || null })
       }
-      onSaved()
+      onSaved(true)
     } catch (err) {
       setError(errorText(err))
+      // If the answer was lost on the way, the deal shows it was recorded after all.
+      onSaved(false)
     } finally {
       setBusy(false)
     }
