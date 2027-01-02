@@ -57,6 +57,7 @@ const status: CardStatus = {
   condition: null,
   deadline: null,
   offer: null,
+  sale: null,
 }
 
 function renderCard(view: CardView, cardStatus: CardStatus = status, orgType = 'COLLECTOR') {

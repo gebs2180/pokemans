@@ -160,6 +160,10 @@ async function sellACard(browser: Browser, testInfo: TestInfo, admin: Page, card
   await collector.goto('/')
   await expect(collector.getByRole('heading', { level: 1, name: 'Your cards' })).toBeVisible()
   await expect(collector.getByRole('heading', { name: 'Needs you' })).toHaveCount(0)
+  // Its picture says what it's posted at, and until when.
+  const posted = collector.getByRole('listitem').filter({ has: collector.getByRole('link', { name: label }) })
+  await expect(posted).toContainText(/Posted until/)
+  expect(dollars(await posted.innerText())).toBe(price)
 
   // The tabs lead to the account, which says whose it is, and back.
   const tabs = collector.getByRole('navigation', { name: 'Main' })
@@ -338,6 +342,11 @@ test('a raw card goes from photos to an offer, a sale, its arrival and its payme
   await expect(collector.getByText(/Nothing more to do/).first()).toBeVisible()
   await expect(collector.getByText('Closed', { exact: true })).toBeVisible()
   await expect(collector.getByRole('button', { name: 'I got paid', exact: true })).toHaveCount(0)
+  // Home says what it sold for, and when they were paid.
+  await collector.goto('/')
+  const sold = collector.getByRole('listitem').filter({ hasText: /Paid on/ })
+  expect(dollars(await sold.innerText())).toBe(price)
+  await collector.goto(cardUrl)
 
   await buyer.reload()
   await expect(deal.getByText(/seller confirmed they got paid/i)).toBeVisible()

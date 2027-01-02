@@ -124,11 +124,11 @@ describe('Home', () => {
       ...seller([{ cardId: 'a', label: 'Mew', need: 'OFFER_READY', due: goodUntil, sides: [], frontUrl: null, offer: live }]),
       '/collections/c1': { ...binder, cards: [card('a', 'Mew'), card('b', 'Eevee'), card('c', 'Lapras')] },
       '/collections/c1/status': [
-        { ...status, cardId: 'a', deadline: goodUntil, offer: live },
+        { ...status, cardId: 'a', deadline: goodUntil, offer: live, sale: null },
         // Posted: no live offer to show a price for.
-        { ...status, cardId: 'b', stage: 'LISTED', deadline: goodUntil, offer: null },
+        { ...status, cardId: 'b', stage: 'LISTED', deadline: goodUntil, offer: null, sale: null },
         // Ended while the page was open.
-        { ...status, cardId: 'c', deadline: over, offer: { price: 77, goodUntil: over } },
+        { ...status, cardId: 'c', deadline: over, offer: { price: 77, goodUntil: over }, sale: null },
       ],
     })
     page('/')
@@ -140,13 +140,15 @@ describe('Home', () => {
     expect(await tile('Lapras')).not.toHaveTextContent('$')
   })
 
-  // The server sends no offer in any of these, and nothing else on Home may stand in for it.
+  // The server sends no price in any of these, and nothing else on Home may stand in for it.
   it.each<[string, CardStage, NeedsYouItem['need']]>([
     ['withdrawn, so the card needs a new one', 'READY', 'GET_OFFER'],
     ['expired', 'READY', 'GET_OFFER'],
-    ['posted', 'LISTED', 'CHECKING'],
-    ['sold', 'SOLD', 'LABEL_READY'],
-    ['sold, and the card is coming back', 'RETURNED', 'CARD_RETURNING'],
+    ['sold, not shipped', 'SOLD', 'LABEL_READY'],
+    ['shipped', 'SHIPPED', 'CHECKING'],
+    ['arrived, payment due', 'ARRIVED', 'PAYMENT_DUE'],
+    ['the buyer says paid, the seller has not, or the amounts differ', 'PAID', 'PAYMENT_CHECK'],
+    ['coming back', 'RETURNED', 'CARD_RETURNING'],
     ['the one a card sold at before it came back', 'READY', 'GET_OFFER'],
   ])('shows no price for an offer that no longer stands: %s', async (_, stage, need) => {
     const due = '2099-12-20T12:00:00Z'
@@ -154,13 +156,34 @@ describe('Home', () => {
     stub({
       ...seller([{ cardId: 'a', label: 'Mew', need, due, sides: [], frontUrl: card.frontUrl, offer: null }]),
       '/collections/c1': { ...binder, cards: [card] },
-      '/collections/c1/status': [{ cardId: 'a', stage, identity: null, nextStep: '', canOffer: stage === 'READY', condition: null, deadline: due, offer: null }],
+      '/collections/c1/status': [{ cardId: 'a', stage, identity: null, nextStep: '', canOffer: stage === 'READY', condition: null, deadline: due, offer: null, sale: null }],
     })
     page('/')
     await screen.findByText(STAGE_LABEL[stage])
     await screen.findByRole('region', { name: 'Needs you' })
     for (const item of screen.getAllByRole('listitem')) if (!within(item).queryByRole('button', { name: 'Add card' })) expect(item).not.toHaveTextContent('$')
     expect(document.querySelector('.tile-price')).toBeNull()
+  })
+
+  it('shows what a card is posted at, and what it was sold for once the seller was paid, each with its date', async () => {
+    const until = '2099-01-14T12:00:00Z'
+    const card = (id: string, label: string) => ({ id, label, named: true, lot: false, quantity: 1, captureComplete: true, missingSides: [], photos: [], frontUrl: null, photosFrozen: null })
+    const status = { identity: null, nextStep: '', canOffer: false, condition: null, offer: null }
+    stub({
+      ...seller(),
+      '/collections/c1': { ...binder, cards: [card('a', 'Mew'), card('b', 'Eevee'), card('c', 'Lapras')] },
+      '/collections/c1/status': [
+        { ...status, cardId: 'a', stage: 'LISTED', deadline: until, sale: { price: 64.2, forSaleUntil: until, paidOn: null } },
+        { ...status, cardId: 'b', stage: 'PAID', deadline: null, sale: { price: 38.75, forSaleUntil: null, paidOn: '2026-12-28T12:00:00Z' } },
+        // The posting ended while the page was open.
+        { ...status, cardId: 'c', stage: 'LISTED', deadline: '2026-01-05T12:00:00Z', sale: { price: 77, forSaleUntil: '2026-01-05T12:00:00Z', paidOn: null } },
+      ],
+    })
+    page('/')
+    const tile = async (name: string) => (await screen.findByRole('link', { name })).closest('li')!
+    await waitFor(async () => expect(await tile('Mew')).toHaveTextContent(/\$64\.20Posted until Jan 14/))
+    expect(await tile('Eevee')).toHaveTextContent(/Paid\$38\.75Paid on Dec 28/)
+    expect(await tile('Lapras')).not.toHaveTextContent('$')
   })
 
   it.each([null, 'javascript:alert(1)'])('is a plain list when the first has no photo to show (%s)', async (frontUrl) => {
