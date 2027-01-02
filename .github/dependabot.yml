@@ -8,6 +8,9 @@ updates:
   - package-ecosystem: npm
     directory: /web
     schedule: { interval: weekly }
+    # One PR for the week's small updates; majors still come one at a time.
+    groups:
+      npm-minor-patch: { update-types: ["minor", "patch"] }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
