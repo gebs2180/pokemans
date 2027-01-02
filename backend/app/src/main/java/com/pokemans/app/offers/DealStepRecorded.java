@@ -14,20 +14,23 @@ import java.util.UUID;
 public record DealStepRecorded(UUID listingId, Step step, Instant at) {
 
     /**
-     * TAKEN: a buyer accepted. LABELLED: its label was bought, so the seller can ship. ARRIVED: the card arrived genuine and as shown. PAID: the buyer says they
-     * paid. PAYMENT_CONFIRMED: the seller says they got paid. RETURNED: sent back. CANCELLED: the admin
-     * undid the deal.
+     * TAKEN: a buyer accepted. LABELLED: its label was bought, so the seller can ship. SHIPPED: the seller says it's with
+     * the carrier. ARRIVED: the card arrived genuine and as shown. PAID: the buyer says they
+     * paid. PAYMENT_CONFIRMED: the seller says they got paid. RETURNED: sent back. RESOLVED: the admin
+     * closed what either side raised, which can happen more than once. CANCELLED: the admin undid the deal.
      */
-    public enum Step { TAKEN, LABELLED, ARRIVED, PAID, PAYMENT_CONFIRMED, RETURNED, CANCELLED }
+    public enum Step { TAKEN, LABELLED, SHIPPED, ARRIVED, PAID, PAYMENT_CONFIRMED, RETURNED, RESOLVED, CANCELLED }
 
     /** The step a listing event type is, or null for one other modules don't hear about. */
     static Step step(ListingEvent.Type type) {
         return switch (type) {
             case ACCEPTED -> Step.TAKEN;
+            case SHIPPED -> Step.SHIPPED;
             case RECEIVED, INSPECTED -> Step.ARRIVED;
             case PAID -> Step.PAID;
             case PAYMENT_CONFIRMED -> Step.PAYMENT_CONFIRMED;
             case RETURNED -> Step.RETURNED;
+            case RESOLVED -> Step.RESOLVED;
             case CANCELLED -> Step.CANCELLED;
             default -> null;
         };

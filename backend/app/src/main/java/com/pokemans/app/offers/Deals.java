@@ -28,10 +28,17 @@ public class Deals {
      * @param shipped      the seller said it shipped
      * @param confirmed    the seller said they got paid, which can come before the arrival is recorded
      * @param returnReason why the buyer sent it back, to follow "the buyer says", or null
+     * @param resolution   how the admin last closed something on it, in words written for both sides; null if they haven't, or
+     *                     once a return or a confirmed payment came after it
      */
     public record Deal(UUID listingId, UUID cardItemId, Card card, BigDecimal price, UUID sellerOrgId, UUID sellerUserId,
                        UUID buyerOrgId, UUID buyerUserId, Instant arrivedAt, Instant payBy, BigDecimal pricePaid, boolean owed,
-                       boolean shipped, boolean confirmed, String returnReason) {
+                       boolean shipped, boolean confirmed, String returnReason, String resolution) {
+
+        /** Nothing recorded about the card reaching the buyer yet. */
+        public boolean awaitingArrival() {
+            return arrivedAt == null && returnReason == null;
+        }
 
         /** Either side said money changed hands. */
         public boolean paid() {
@@ -108,7 +115,20 @@ public class Deals {
         return Optional.of(new Deal(listing.getId(), listing.getCardItemId(), card(offer), offer.getPrice(), listing.getOrgId(),
                 listing.getListedBy(), accepted.getActorOrgId(), accepted.getActorUserId(), progress.arrivedAt(), progress.payBy(),
                 progress.pricePaid(), progress.stage() == DealStage.ARRIVED,
-                progress.shippedAt() != null, progress.confirmedAt() != null, returnReason));
+                progress.shippedAt() != null, progress.confirmedAt() != null, returnReason,
+                standingResolution(history)));
+    }
+
+    private static String standingResolution(List<ListingEvent> history) {
+        String standing = null;
+        for (ListingEvent e : history) {
+            switch (e.getType()) {
+                case RESOLVED -> standing = e.getNote();
+                case RETURNED, PAYMENT_CONFIRMED -> standing = null;
+                default -> { }
+            }
+        }
+        return standing;
     }
 
     private static String because(ListingEvent.DeclinedReason reason) {

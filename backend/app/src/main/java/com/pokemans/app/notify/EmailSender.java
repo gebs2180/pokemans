@@ -19,6 +19,7 @@ class EmailSender {
     static final Duration STUCK_AFTER = Duration.ofMinutes(10);
     static final Duration MAX_BACKOFF = Duration.ofHours(6);
     static final String NOT_OWED = "Paid, returned or cancelled before the reminder was due";
+    static final String OVERTAKEN = "The deal moved on before this was sent";
 
     private static final Logger log = LoggerFactory.getLogger(EmailSender.class);
 
@@ -43,9 +44,9 @@ class EmailSender {
         int sent = 0;
         List<Claimed> due = outbox.claim(now, properties.batchSize());
         for (Claimed c : due) {
-            if (c.template() == Template.PAYMENT_REMINDER && c.listingId() != null
-                    && deals.deal(c.listingId()).map(d -> !d.owed()).orElse(true)) {
-                outbox.cancel(c.id(), NOT_OWED, now);
+            String untrue = noLongerTrue(c);
+            if (untrue != null) {
+                outbox.cancel(c.id(), untrue, now);
                 continue;
             }
             try {
@@ -66,6 +67,23 @@ class EmailSender {
             }
         }
         return sent;
+    }
+
+    /**
+     * Why an email shouldn't go any more, or null. A step cancels the emails it makes wrong, but only those still waiting:
+     * one being sent at that moment, whose send then fails, comes back to be tried again, so these are checked here too.
+     */
+    private String noLongerTrue(Claimed c) {
+        if (c.listingId() == null) {
+            return null;
+        }
+        return switch (c.template()) {
+            case PAYMENT_REMINDER -> deals.deal(c.listingId()).filter(Deals.Deal::owed).isPresent() ? null : NOT_OWED;
+            case CARD_SHIPPED -> deals.deal(c.listingId()).filter(Deals.Deal::awaitingArrival).isPresent() ? null : OVERTAKEN;
+            // Gone with the deal, or once that decision no longer stands. The blank line ends the paragraph, so a longer one doesn't match.
+            case DEAL_RESOLVED -> deals.deal(c.listingId()).filter(d -> d.resolution() != null && c.text().contains(DealEmails.decided(d) + "\n\n")).isPresent() ? null : OVERTAKEN;
+            default -> null;
+        };
     }
 
     /** 1 minute after the first try, doubling, at most {@link #MAX_BACKOFF}. */

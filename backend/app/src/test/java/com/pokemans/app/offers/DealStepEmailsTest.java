@@ -134,6 +134,78 @@ class DealStepEmailsTest {
         assertThat(email("LABEL_READY").get("status")).isEqualTo("PENDING");
     }
 
+    /** Payment waits for the buyer to record the arrival, so they're told the card is coming and what to do with it. */
+    @Test
+    void theBuyerIsToldTheCardShippedAndWhatToRecord() throws Exception {
+        take();
+        assertThat(emails("CARD_SHIPPED")).isEmpty();
+        seller("/shipped");
+
+        Map<String, Object> shipped = email("CARD_SHIPPED");
+        assertThat(shipped.get("status")).isEqualTo("PENDING");
+        assertThat(shipped.get("org_id")).hasToString(buyer.orgId());
+        assertThat(text(shipped)).contains("has shipped", "record it in Rawmark", "you have 7 days to pay $", "/orgs/" + buyer.orgId() + "/deals")
+                .doesNotContain("null");
+
+        buyer("/received", "{}");
+        assertThat(email("CARD_SHIPPED").get("status")).isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void aBuyerWhoPaidEarlyStillHearsItShipped() throws Exception {
+        take();
+        seller("/shipped");
+        seller("/payment-confirmed");
+
+        assertThat(email("CARD_SHIPPED").get("status")).isEqualTo("PENDING");
+        assertThat(text(email("CARD_SHIPPED"))).contains("If you haven't paid the seller yet");
+    }
+
+    @Test
+    void aCancelledDealStopsWhatWeDecidedBeforeIt() throws Exception {
+        take();
+        seller("/shipped");
+        dispute("no money yet");
+        resolve("the buyer pays by Friday");
+        cancel();
+
+        assertThat(emails("DEAL_RESOLVED")).hasSize(2).allSatisfy(e -> assertThat(e.get("status")).isEqualTo("CANCELLED"));
+        assertThat(email("CARD_SHIPPED").get("status")).isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void bothSidesHearEachTimeWeCloseSomethingOnTheirDeal() throws Exception {
+        take();
+        seller("/shipped");
+        buyer("/received", "{}");
+        dispute("no money yet");
+        resolve("the buyer pays by Friday");
+        dispute("still nothing");
+        resolve("we spoke to both of you");
+
+        List<Map<String, Object>> sent = emails("DEAL_RESOLVED");
+        assertThat(sent).hasSize(4);
+        assertThat(sent).filteredOn(e -> text(e).contains("the buyer pays by Friday")).extracting(e -> e.get("org_id").toString())
+                .containsExactlyInAnyOrder(seller.orgId(), buyer.orgId());
+        assertThat(sent).filteredOn(e -> text(e).contains("we spoke to both of you")).extracting(e -> e.get("org_id").toString())
+                .containsExactlyInAnyOrder(seller.orgId(), buyer.orgId());
+        // The first answer hadn't gone yet, so only the second will.
+        assertThat(sent).allSatisfy(e -> assertThat(e.get("status"))
+                .isEqualTo(text(e).contains("we spoke to both of you") ? "PENDING" : "CANCELLED"));
+        // What the seller wrote to us stays with us.
+        assertThat(sent).allSatisfy(e -> assertThat(text(e)).doesNotContain("no money yet", "still nothing", "null"));
+    }
+
+    private void dispute(String note) throws Exception {
+        api.postJson("/api/orgs/" + seller.orgId() + "/listings/" + card.listingId() + "/dispute", "{\"note\":\"" + note + "\"}", seller.who())
+                .andExpect(status().isOk());
+    }
+
+    private void resolve(String how) throws Exception {
+        api.postJson("/api/admin/deals/" + card.listingId() + "/resolve", "{\"reason\":\"" + how + "\"}", api.admin())
+                .andExpect(status().isOk());
+    }
+
     @Test
     void aReturnTellsTheSellerWhy() throws Exception {
         take();
