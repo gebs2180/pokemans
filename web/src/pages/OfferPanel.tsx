@@ -131,7 +131,7 @@ export function OfferPanel({
   const policy = usePolicy()
   const api = useApi()
   const salePath = apiPath`/api/orgs/${orgId}/cards/${cardId}/sale`
-  const { data: sale, error, refreshError, reload } = useLoad(() => api<Sale>('GET', salePath), [api, salePath])
+  const { data: sale, error, refreshError, reload } = useLoad(() => api<Sale>('GET', salePath), [api, salePath], { keepFresh: true })
   // Wrapped, so "no address on file" (an empty response) is told apart from "still loading".
   const { data: shipFrom, error: addressError, refreshError: addressRefreshError, reload: reloadAddress } = useLoad(
     () => api<ShipAddress | null>('GET', apiPath`/api/orgs/${orgId}/ship-address`).then((address) => ({ address })),
@@ -140,6 +140,7 @@ export function OfferPanel({
   const { data: status, refreshError: statusRefreshError, reload: reloadStatus } = useLoad(
     () => api<CardStatus>('GET', apiPath`/api/orgs/${orgId}/cards/${cardId}/status`),
     [api, orgId, cardId],
+    { keepFresh: true },
   )
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)

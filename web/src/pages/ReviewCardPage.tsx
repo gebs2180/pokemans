@@ -53,7 +53,7 @@ export function ReviewCardPage() {
   const { orgId = '', cardId = '' } = useParams()
   const api = useApi()
   const base = apiPath`/api/admin/orgs/${orgId}/cards/${cardId}`
-  const { data, error, refreshError, reload } = useLoad(() => api<CardCondition>('GET', `${base}/condition`), [api, base])
+  const { data, error, refreshError, reload, poll } = useLoad(() => api<CardCondition>('GET', `${base}/condition`), [api, base])
   const navigate = useNavigate()
 
   if (error) return <PageError message={error} />
@@ -125,7 +125,7 @@ export function ReviewCardPage() {
         admin
         photos={data.photos}
       />
-      <Predictions data={data} base={base} onChange={reload} />
+      <Predictions data={data} base={base} onChange={reload} onPoll={poll} />
       <AssessmentPanel key={`assessment:${current?.id ?? 'none'}`} data={data} current={current} base={base} onChange={reload} />
       <OfferPreviewPanel
         key={`preview:${data.identification?.catalogCardId ?? 'none'}:${current?.id ?? 'none'}`}
@@ -496,14 +496,14 @@ function Suggestions({
   onChange: () => void
 }) {
   const api = useApi()
-  const { data, refreshError, reload } = useLoad(
+  const { data, refreshError, reload, poll } = useLoad(
     () => api<CardIdentificationView>('GET', apiPath`/api/orgs/${orgId}/cards/${cardId}/identification`),
     [api, orgId, cardId],
   )
   const [err, setErr] = useState<string | null>(null)
   const [readingNow, setReadingNow] = useState(false)
   // A reading queued by an upload runs in the background: check every 2 s until it's done.
-  usePoll(data?.reading?.status === 'PENDING', reload)
+  usePoll(data?.reading?.status === 'PENDING', poll)
 
   if (!data || !data.recognition) return null
   const reading = data.reading
@@ -597,14 +597,15 @@ function Suggestions({
   )
 }
 
-export function Predictions({ data, base, onChange }: { data: CardCondition; base: string; onChange: () => void }) {
+/** @param onPoll called every 2 s while a provider's answer is open */
+export function Predictions({ data, base, onChange, onPoll }: { data: CardCondition; base: string; onChange: () => void; onPoll: () => void }) {
   const api = useApi()
   const [err, setErr] = useState<string | null>(null)
   const open = data.requests.filter((r) => r.status === 'PENDING' || r.status === 'SUBMITTED')
   const failed = data.requests.filter((r) => r.status === 'FAILED')
   const grading = data.enabledProviders.filter((p) => p !== OWN_CENTERING)
   // Providers answer in the background: check every 2 s while a request is open.
-  usePoll(open.length > 0, onChange)
+  usePoll(open.length > 0, onPoll)
 
   async function ask() {
     setErr(null)

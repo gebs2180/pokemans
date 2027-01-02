@@ -551,6 +551,46 @@ describe('MarketPage', () => {
     expect(fetch.mock.calls.some(([url]) => url === '/api/orgs/b1/market/l1/accept')).toBe(true)
   })
 
+  /** Someone comes back to the page after {@code minutes}, which refreshes it. */
+  async function comeBackAfter(minutes: number) {
+    const now = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(now + minutes * 60_000)
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+    vi.mocked(Date.now).mockRestore()
+  }
+
+  it('says when the card being confirmed has sold meanwhile', async () => {
+    const user = userEvent.setup()
+    const items = [item]
+    stubMarket(items, () => respond(500))
+    renderMarket()
+
+    await user.click(await screen.findByRole('button', { name: 'Buy' }))
+    items.length = 0
+    await comeBackAfter(11)
+    const news = await screen.findByText("Umbreon VMAX is no longer for sale. You didn't buy it.")
+    expect(news).toHaveFocus()
+    expect(screen.queryByRole('button', { name: /^Confirm: buy/ })).not.toBeInTheDocument()
+  })
+
+  it("leaves focus alone when a card refused earlier leaves the list in a later refresh", async () => {
+    const user = userEvent.setup()
+    const other = { ...item, listingId: 'l2', card: { ...item.card, name: 'Mew' } }
+    const items = [item, other]
+    stubMarket(items, () => respond(409, { detail: 'The buyer limit is reached.' }))
+    renderMarket()
+
+    await user.click((await screen.findAllByRole('button', { name: 'Buy' }))[0])
+    await user.click(screen.getByRole('button', { name: 'Confirm: buy for $419.98' }))
+    expect(await screen.findByText('The buyer limit is reached.')).toBeInTheDocument()
+    const buy = screen.getAllByRole('button', { name: 'Buy' })[1]
+    buy.focus()
+    items.shift()
+    await comeBackAfter(11)
+    expect(await screen.findByText(/You didn't buy Umbreon VMAX/)).not.toHaveFocus()
+    expect(buy).toHaveFocus()
+  })
+
   /** The card is listed until someone tries to buy it, then it's gone. */
   function stubGone(post: () => Promise<Response>) {
     let tried = false

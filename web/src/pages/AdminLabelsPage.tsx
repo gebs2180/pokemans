@@ -12,10 +12,13 @@ import { message } from '../format'
  */
 export function AdminLabelsPage() {
   const api = useApi()
-  const { data, error, refreshError, reload } = useLoad(() => api<AwaitingLabel[]>('GET', '/api/admin/deals/awaiting-label'), [api])
+  const [byHand, setByHand] = useState<string | null>(null)
+  const { data, error, refreshError, reload } = useLoad(() => api<AwaitingLabel[]>('GET', '/api/admin/deals/awaiting-label'), [api], {
+    // Not under an open form: the deal could leave the list, and the note being typed with it.
+    keepFresh: byHand === null,
+  })
   const [busy, setBusy] = useState<string | null>(null)
   const [failed, setFailed] = useState<{ listingId: string; cardName: string; message: string } | null>(null)
-  const [byHand, setByHand] = useState<string | null>(null)
 
   async function buyLabel(deal: AwaitingLabel) {
     setFailed(null)
