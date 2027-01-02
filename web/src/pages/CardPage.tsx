@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import {
+  ApiError,
   apiPath,
   deadlineText,
   shortDate,
   SIDE_LABEL,
   useApi,
+  waitingPhotos,
   type CardStage,
   type CardStatus,
   type CardView,
@@ -28,7 +30,7 @@ import { ProvenancePanel } from './ProvenancePanel'
 import { MarkedSurfacePanel } from './DefectMarks'
 import { message } from '../format'
 import { PhotoPair } from './PhotoPair'
-import { failedOnNewCard, failedUpload, pairOf, STEP_WORDS, uploadPhoto, type FailedUpload, type Shot, type UploadStep } from './photoUpload'
+import { dropWaitingPhotos, failedOnNewCard, failedUpload, pairOf, STEP_WORDS, uploadPhoto, type FailedUpload, type Shot, type UploadStep } from './photoUpload'
 
 /** What each side should show, so a back in the Front slot is caught before it's sent. */
 const SIDE_HINT: Record<Side, string> = {
@@ -64,13 +66,19 @@ export function CardPage() {
   const backTake = useRef<HTMLInputElement>(null)
   // Shown in the side's own panel: on a phone the top of the page is off-screen.
   const [uploadError, setUploadError] = useState<FailedUpload | null>(() => failedOnNewCard.get(cardId) ?? null)
+  const gone = useRef(false)
   useEffect(() => {
+    gone.current = false
     failedOnNewCard.delete(cardId)
+    return () => {
+      gone.current = true
+      dropWaitingPhotos(cardId)
+    }
   }, [cardId])
   const { data: org, error: orgError, reload: reloadOrg } = useOrg(orgId)
   const seller = org != null && (org.type === 'COLLECTOR' || org.type === 'CONTRIBUTOR')
   const contributor = org?.type === 'CONTRIBUTOR'
-  // Bumped after each upload, so the card's status (and offer panel) catch up with the photos.
+  // Bumped when a photo gets through, so the card's status (and offer panel) catch up with the photos.
   const [photoVersion, setPhotoVersion] = useState(0)
   // Bumped when the offer panel posts or withdraws: photos freeze or thaw, and the stage moves on.
   const [saleVersion, setSaleVersion] = useState(0)
@@ -106,22 +114,32 @@ export function CardPage() {
     const needed = (uploadError?.left ?? []).filter(
       (kept) => !chosen.some((c) => c.side === kept.side) && !card?.photos.some((p) => p.side === kept.side && p.current),
     )
+    // The rest were given up on: nothing would be lost by logging in again.
+    for (const kept of uploadError?.left ?? []) if (!needed.includes(kept)) waitingPhotos.delete(kept)
     const shots = [...chosen, ...needed]
+    // A photo got through, or may have: one that was stored, whose check we lost the answer to.
+    let changed = false
     setPair(null)
     setUploadError(null)
     for (const [i, shot] of shots.entries()) {
       setBusy(shot.side)
       try {
         await uploadPhoto(api, orgId, cardId, shot, setStep)
+        changed = true
       } catch (err) {
+        if (shot.photoId && !(err instanceof ApiError)) changed = true
         setUploadError(failedUpload(err, shots.slice(i)))
         break
       }
     }
     if (shots.length === 1 && shots[0].side === 'FRONT') focusBack.current = true
+    // Left while it was sending: a photo that failed since then has no page to send it from.
+    // Only these: the seller may be back on this card's page, with others waiting on it.
+    if (gone.current) for (const shot of shots) waitingPhotos.delete(shot)
     setBusy(null)
     reload()
-    setPhotoVersion((v) => v + 1)
+    // Nothing new to show otherwise, and loading the panels again would clear what's being typed in them.
+    if (changed) setPhotoVersion((v) => v + 1)
   }
 
   if (error) return <PageError message={error} onRetry={reload} />
