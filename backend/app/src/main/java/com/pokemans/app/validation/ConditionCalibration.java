@@ -82,18 +82,20 @@ final class ConditionCalibration {
      * @param bySpread     PSA results by the spread a system distribution was built with
      * @param otherGraders other graders' results, for information only: the distribution is on PSA's scale
      * @param psaGrades    PSA results by grade, expected against observed
+     * @param graders      each provider's own number, and our predicted median, beside always guessing 9
      * @param mismatched   results left out because their cert didn't match the card
      * @param unpredicted  results left out because the card had no assessment before it was graded
      */
     record Report(Rate psa, Rate psaVerified, Map<String, Rate> byConfidence, Map<String, Rate> byAuthor,
                   Map<String, Rate> bySpread, Map<String, Rate> otherGraders, List<GradeCount> psaGrades,
-                  int mismatched, int unpredicted, List<Row> rows) {
+                  List<GraderScores.GraderScore> graders, int mismatched, int unpredicted, List<Row> rows) {
     }
 
     private ConditionCalibration() {
     }
 
-    static Report report(List<Observation> observations, int unpredicted) {
+    /** @param providerGuesses each provider's latest answer for each PSA card before it was graded, mismatched certs left out */
+    static Report report(List<Observation> observations, List<GraderScores.Guess> providerGuesses, int unpredicted) {
         List<Row> rows = new ArrayList<>();
         List<Observation> psaObservations = new ArrayList<>();
         int mismatched = 0;
@@ -108,10 +110,16 @@ final class ConditionCalibration {
             }
         }
         List<Row> psa = rows.stream().filter(r -> "PSA".equals(r.grader())).toList();
+        List<GraderScores.Guess> guesses = new ArrayList<>(providerGuesses);
+        // Observations come oldest first, and a card counts once, at its latest result.
+        Map<UUID, Observation> latest = new LinkedHashMap<>();
+        psaObservations.forEach(o -> latest.put(o.cardItemId(), o));
+        latest.values().forEach(o -> guesses.add(new GraderScores.Guess(GraderScores.OURS,
+                GradeDistribution.of(o.distribution()).median().number(), o.returnedGrade())));
         return new Report(rate(psa), rate(psa.stream().filter(r -> "VERIFIED".equals(r.certStatus())).toList()),
                 groups(psa, Row::confidence), groups(psa, Row::authorType), groups(psa, Row::spread),
                 groups(rows.stream().filter(Predicate.not(r -> "PSA".equals(r.grader()))).toList(), Row::grader),
-                gradeCounts(psaObservations), mismatched, unpredicted, rows);
+                gradeCounts(psaObservations), GraderScores.of(guesses), mismatched, unpredicted, rows);
     }
 
     /** The stress shift the methodology applies: 3 grades at confidence C or worse, else 2. */

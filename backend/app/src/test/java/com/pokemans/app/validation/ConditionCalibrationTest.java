@@ -55,12 +55,25 @@ class ConditionCalibrationTest {
     }
 
     @Test
+    void aCardRecordedTwiceCountsOnceAmongTheGradersAtItsLatestResult() {
+        Observation first = observed("PSA", null, "5", "B", "SYSTEM", "default");
+        Observation again = new Observation(UUID.randomUUID(), first.cardItemId(), "CONTRIBUTOR", "PSA", null, new BigDecimal("9"),
+                UUID.randomUUID(), 1, "SYSTEM", "B", "default", nineOrTen());
+        assertThat(ConditionCalibration.report(List.of(first, again), List.of(), 0).graders())
+                .singleElement().satisfies(g -> {
+                    assertThat(g.n()).isOne();
+                    assertThat(g.score().exact()).isOne();
+                });
+    }
+
+    @Test
     void onlyPsaMakesTheHeadlineAndAMismatchedCertIsLeftOut() {
         Report report = ConditionCalibration.report(List.of(
                 observed("PSA", "VERIFIED", "9", "A", "SYSTEM", "tight"),
                 observed("PSA", null, "5", "B", "REVIEWER", "none"),
                 observed("PSA", "MISMATCH", "1", "B", "SYSTEM", "default"),
-                observed("CGC", null, "10", "B", "SYSTEM", "default")), 2);
+                observed("CGC", null, "10", "B", "SYSTEM", "default")),
+                List.of(new GraderScores.Guess("CARDGRADE", 8, new BigDecimal("9"))), 2);
 
         assertThat(report.psa().n()).isEqualTo(2);
         assertThat(report.psa().withinOne()).isEqualTo(1);
@@ -72,6 +85,10 @@ class ConditionCalibrationTest {
         assertThat(report.byAuthor()).containsOnlyKeys("REVIEWER", "SYSTEM");
         assertThat(report.bySpread()).containsOnlyKeys("none", "tight");
         assertThat(report.rows()).hasSize(3);
+        // Our median of 9 is scored on the two PSA cards that count, beside the providers.
+        assertThat(report.graders()).extracting(GraderScores.GraderScore::grader).containsExactly("CARDGRADE", "RAWMARK");
+        assertThat(report.graders().getLast().n()).isEqualTo(2);
+        assertThat(report.graders().getLast().score().meanAbsoluteError()).isEqualByComparingTo("2");
 
         // Two PSA cards, each half 9 and half 10: one expected at each; one came back 9, one 5.
         assertThat(report.psaGrades()).filteredOn(c -> c.grade().equals("9"))

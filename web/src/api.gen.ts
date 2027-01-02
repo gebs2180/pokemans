@@ -2631,6 +2631,7 @@ export interface components {
             bySpread: {
                 [key: string]: components["schemas"]["ConditionCalibrationRate"];
             };
+            graders: components["schemas"]["GraderScoresGraderScore"][];
             /** Format: int32 */
             mismatched: number;
             otherGraders: {
@@ -2982,6 +2983,20 @@ export interface components {
             grader: string;
             lowest: string;
             source: string;
+        };
+        GraderScoresGraderScore: {
+            alwaysNine: components["schemas"]["GraderScoresScore"];
+            grader: string;
+            /** Format: int32 */
+            n: number;
+            score: components["schemas"]["GraderScoresScore"];
+        };
+        GraderScoresScore: {
+            /** Format: int32 */
+            exact: number;
+            meanAbsoluteError: number;
+            /** Format: int32 */
+            withinOne: number;
         };
         GradingCost: {
             fee: number;
