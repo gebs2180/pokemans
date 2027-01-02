@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rawmark design directions</title>
+<meta name="claude:search" content="Three clickable phone prototypes of a card-selling app, side by side with screenshots of today's app. Pick a screen, such as home, photos, offer, price breakdown or after the sale, and compare each direction in light and dark. Also: UX design options, mock-ups, app redesign comparison.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..900&family=Gabarito:wght@400..800&family=Onest:wght@400..800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="intro">
+  <h1>Three ways Rawmark could work</h1>
+  <p>Same cards, prices and wording in each, beside today's app. They're clickable: try selling the lynx. The creatures, art and sale are made up.</p>
+</header>
+<div class="bar">
+  <div id="screens" class="seg" role="group" aria-label="Screen"></div>
+  <div id="jump" class="seg jump" role="group" aria-label="Go to"><button type="button" value="today">Today</button><button type="button" value="showcase">Showcase</button><button type="button" value="binder">Binder</button><button type="button" value="ticket">Ticket</button></div>
+  <button type="button" id="mode" aria-pressed="false">Dark</button>
+</div>
+<main id="row" data-mode="light" tabindex="0" aria-label="Today's app and the three directions, side by side">
+  <section class="col-phone"><h2>Today</h2><p>A page of text panels. Your card isn't on Home, or beside its price.</p><div class="phone" id="today"><img id="today-img" src="today/home.jpg" alt="Screenshot of today's app: Home"></div></section>
+  <section class="col-phone"><h2>Showcase</h2><p>The card never leaves the screen; everything else slides over it.</p><div class="phone" id="showcase"></div></section>
+  <section class="col-phone"><h2>Binder</h2><p>Your whole collection at once, with a number on everything.</p><div class="phone" id="binder"></div></section>
+  <section class="col-phone"><h2>Ticket</h2><p>One document from first photo to payment, and it says whose move it is.</p><div class="phone" id="ticket"></div></section>
+</main>
+<section class="verdict">
+  <h2>Recommended: Showcase</h2>
+  <p>It fixes the biggest gap, since today the card is missing from the screens where it matters most, and it looks the least like a price tracker. Take "whose move it is" from Ticket, because that's what keeps a first real sale on track.</p>
+  <table>
+    <thead><tr><th>If you like</th><th>You're telling us</th><th>The catch</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Showcase</th><td>It should feel as good as the card does</td><td>Leans on sellers' photos, and is slow to scan past about 20 cards</td></tr>
+      <tr><th scope="row">Binder</th><td>It should be a tool you check, like a collection tracker</td><td>Most like the competition, and looks empty with one card</td></tr>
+      <tr><th scope="row">Ticket</th><td>It should feel safe and impossible to get wrong</td><td>The card comes second, and it's the plainest of the three</td></tr>
+    </tbody>
+  </table>
+  <p>Nothing has changed in the real app. The choice is Zach's.</p>
+</section>
+<script src="cards.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

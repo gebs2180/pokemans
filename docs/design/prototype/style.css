@@ -1,0 +1,161 @@
+/* ---------- The comparison page ---------- */
+:root { color-scheme: light dark; --page: light-dark(#fff, #141414); --ink: light-dark(#141414, #f3f3f1); --soft: light-dark(#5a5a57, #b3b3ae); --rule: light-dark(#d8d8d4, #3a3a38); --plane: light-dark(#e4e4e0, #232322) }
+:root[data-theme='light'] { color-scheme: light }
+:root[data-theme='dark'] { color-scheme: dark }
+* { box-sizing: border-box; min-width: 0 }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 Onest, system-ui, sans-serif; overflow-x: clip }
+.intro, .verdict { padding: 28px max(16px, 4vw); max-width: 900px }
+h1 { font-size: clamp(28px, 5vw, 42px); line-height: 1.05; margin: 0 0 10px; letter-spacing: -.02em }
+.intro p { margin: 0; max-width: 62ch; color: var(--soft) }
+.bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 8px max(16px, 4vw); background: var(--page); border-block: 1px solid var(--rule) }
+.seg { display: flex; overflow-x: auto; gap: 2px; scrollbar-width: none }
+.seg button, #mode { flex: none; min-height: 44px; padding: 0 13px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: 600 15px Onest, system-ui, sans-serif; cursor: pointer }
+.seg button[aria-pressed='true'], #mode[aria-pressed='true'] { background: var(--ink); color: var(--page) }
+button:focus-visible, #row:focus-visible, .reel:focus-visible { outline: 3px solid #1f5eff; outline-offset: 2px }
+.jump { display: none }
+#row { display: flex; gap: 28px; overflow-x: auto; scroll-snap-type: x proximity; background: var(--plane); padding: 24px max(16px, 4vw) 32px }
+.col-phone { flex: 1 0 340px; max-width: 390px; scroll-snap-align: center; display: flex; flex-direction: column }
+.col-phone h2 { margin: 0; font-size: 20px; line-height: 1.2 }
+.col-phone > p { margin: 4px 0 14px; font-size: 15px; line-height: 1.4; color: var(--soft); flex: 1 }
+.verdict { max-width: none }
+.verdict h2 { font-size: 28px; line-height: 1.1; margin: 0 0 8px }
+.verdict > p { max-width: 68ch }
+.verdict table { border-collapse: collapse; margin: 20px 0; width: 100%; max-width: 900px }
+.verdict th, .verdict td { text-align: left; vertical-align: top; padding: 10px 14px 10px 0; border-bottom: 1px solid var(--rule) }
+@media (max-width: 700px) {
+  .jump { display: flex }
+  .intro { padding-block: 18px 14px }
+  .bar { gap: 0; padding: 4px 8px }
+  .seg button, #mode { padding: 0 10px; font-size: 14px }
+  #screens { width: 100% } #screens button { flex: 1 } #mode { margin-left: auto; box-shadow: inset 0 0 0 1px var(--rule) }
+  .phone { height: calc(100dvh - 116px); min-height: 560px }
+  #row { scroll-snap-type: x mandatory; gap: 16px; padding-inline: 16px }
+  .col-phone { flex: 0 0 min(100%, 390px) }
+  .verdict th, .verdict td { font-size: 14px; padding-right: 10px }
+}
+
+/* ---------- What all three share: a phone, type rules, 44px targets ---------- */
+.phone { position: relative; height: min(760px, 100dvh - 150px); min-height: 600px; border-radius: 30px; overflow: hidden; container-type: size; box-shadow: 0 0 0 1px #0003, 0 18px 40px -20px #0008; font-variant-numeric: tabular-nums; line-height: 1.4; background: #fff }
+#today img { width: 100%; display: block }
+#row[data-mode='light'] .phone { color-scheme: light }
+#row[data-mode='dark'] .phone { color-scheme: dark }
+.phone button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; min-height: 44px; -webkit-tap-highlight-color: transparent }
+.phone :is(h2, h3, p, ul, ol, dl, dd, figure) { margin: 0; padding: 0 }
+.phone :is(ul, ol) { list-style: none }
+.phone :is(h2, h3) { line-height: 1.12; outline: 0; text-wrap: balance }
+.phone .art { display: block; width: 100%; height: auto; border-radius: 4.8% / 3.4% }
+.phone svg:not(.art) { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; flex: none }
+.phone :is(.main, .second, .ghost) { display: flex; width: 100%; min-height: 54px; align-items: center; justify-content: center; text-align: center; font-weight: 700; padding: 8px 16px }
+.phone .round { width: 44px; display: grid; place-items: center; flex: none }
+.phone .sim { width: 100%; min-height: 54px; border: 1.5px dashed currentColor; border-radius: 12px; font-size: 15px; padding: 4px 10px }
+.sim i { font-style: normal; opacity: .8; font-size: 13px; display: block }
+.phone .ask { position: absolute; inset: auto 0 0; z-index: 4; padding: 24px 20px; display: grid; gap: 12px; animation: up .26s cubic-bezier(.2, .8, .2, 1) }
+.ask h3 { font-size: 24px }
+.scrim { position: absolute; inset: 0; z-index: 3; background: #0009 }
+@keyframes up { from { transform: translateY(40%); opacity: 0 } }
+@keyframes in { from { opacity: 0; transform: translateY(10px) } }
+/* The photo table */
+.table { position: relative; overflow: hidden; background: radial-gradient(circle at 60% 30%, #4a4f57, #24282e 70%) }
+.lay { position: absolute; width: 62%; left: 19%; top: 50%; transform: translateY(-50%) rotate(2deg); filter: drop-shadow(0 10px 14px #0008) }
+.blurry .lay { filter: blur(5px) }
+
+/* ---------- 1. Showcase. Gabarito; a colour field per card, a white sheet over it ---------- */
+.sc { --field: #a8350f; --sheet: light-dark(#fff, #17181c); --ink: light-dark(#16171b, #f6f5f3); --soft: light-dark(#585b63, #b6b8bf); position: absolute; inset: 0; display: flex; flex-direction: column; font: 17px/1.4 Gabarito, 'Trebuchet MS', sans-serif; background: var(--field); color: #fff; transition: background-color .4s }
+.hue-ember { --field: light-dark(#a8350f, #54190a) } .hue-tide { --field: light-dark(#0b577f, #07304a) } .hue-dusk { --field: light-dark(#4a2f7f, #271a48) } .hue-moss { --field: light-dark(#24653f, #123522) } .hue-gale { --field: light-dark(#2a5f97, #17355a) } .hue-frost { --field: light-dark(#44688a, #263c52) }
+.sc header { display: flex; align-items: center; gap: 6px; padding: 12px 14px 4px; min-height: 60px; position: relative; z-index: 1 }
+.sc header h2 { font-size: 24px; font-weight: 700; flex: 1 }
+.sc .round { background: #0003; border-radius: 50% }
+.sc .pill { display: flex; align-items: center; gap: 6px; padding: 0 16px 0 12px; border-radius: 22px; background: #fff; color: #16171b; font-weight: 700 }
+.reel { flex: 1; display: flex; align-items: center; gap: 5cqw; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-inline: 16cqw; position: relative }
+.reel .slide { flex: 0 0 min(68cqw, 42cqh); scroll-snap-align: center; transform: scale(.86); opacity: .75; transition: transform .35s, opacity .35s }
+.reel .slide[aria-current='true'] { transform: none; opacity: 1 }
+.slide .art, .hero .art { filter: drop-shadow(0 22px 24px #0007) }
+.cap { padding: 0 22px 24px; text-align: center; min-height: 228px }
+.cap h3 { font-size: 34px; font-weight: 800; margin: 2px 0 4px }
+.cap p { margin-bottom: 16px } .cap .state { font-weight: 700; margin: 0; display: inline-block; padding: 3px 12px; border-radius: 20px; background: #0003 }
+.cap .state.you { background: #fff; color: #16171b }
+.sc .main { background: #fff; color: #16171b; border-radius: 27px; font-size: 19px }
+.sc .ghost { color: #fff; font-weight: 600; min-height: 44px }
+.gap { display: block; height: 54px }
+.hero { flex: 1; min-height: 0; display: grid; place-items: center; padding-bottom: 34px; animation: in .45s cubic-bezier(.2, .8, .2, 1) }
+.hero .art { width: auto; height: min(44cqh, 340px); transform: rotate(-3deg) }
+.sheet { position: relative; background: var(--sheet); color: var(--ink); border-radius: 26px 26px 0 0; padding: 22px 22px 20px; display: grid; gap: 8px; margin-top: -24px }
+.sheet.low { margin-top: 0; gap: 10px } .sheet h3 { font-size: 26px; font-weight: 800 }
+.sheet .main, .sc .ask .main { background: var(--ink); color: var(--sheet) }
+.sheet .second, .sc .ask .second { border-radius: 27px; box-shadow: inset 0 0 0 2px var(--ink) }
+.sheet .lab { color: var(--soft); font-weight: 600 } .sheet .price { font-size: 62px; font-weight: 800; line-height: .95; letter-spacing: -.02em }
+.sheet .firm { font-weight: 600; margin-bottom: 8px } .sheet .text { font-weight: 700; text-decoration: underline; text-underline-offset: 4px }
+.sc .fine { color: var(--soft); font-size: 15px } .sc .ok { font-weight: 600 }
+.sc .ask { background: var(--sheet); color: var(--ink); border-radius: 26px 26px 0 0 }
+.cam { background: #24282e } .cam .table { position: absolute; inset: 0 } .cam .lay { width: 68%; left: 16%; top: 42% }
+.cam .frame { position: absolute; left: 11%; right: 11%; top: 42%; aspect-ratio: 63 / 86; transform: translateY(-50%); border-radius: 18px; border: 4px solid #fff; clip-path: polygon(0 0, 22% 0, 22% 16%, 78% 16%, 78% 0, 100% 0, 100% 100%, 78% 100%, 78% 84%, 22% 84%, 22% 100%, 0 100%) }
+.cam .frame.blurry { border-color: #ffc04a } .cam .frame.done, .cam .frame.back { border-color: #7fe3a4 }
+.count { background: #0006; border-radius: 20px; padding: 6px 12px; font-weight: 600 }
+.cam .tray { margin-top: auto; position: relative; padding: 18px 22px 16px; background: #15181cf0; display: grid; gap: 8px; text-align: center }
+.cam .hint { font-size: 18px; font-weight: 600; min-height: 50px; display: grid; place-items: center } .cam .hint.blurry { color: #ffd27a }
+.cut { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: center; gap: 12px; padding: 4px 18px 18px }
+.cutcard { position: relative; height: min(42cqh, 300px); aspect-ratio: 630 / 880; flex: none }
+.slice { position: absolute; left: 0; right: 0; overflow: hidden; transition: transform .3s cubic-bezier(.2, .8, .2, 1), filter .3s; filter: brightness(.55) }
+.slice::after { content: ''; position: absolute; inset: auto 0 0; height: 3px; background: var(--field) }
+.slice > span { position: absolute; left: 0; right: 0 } .slice.on { transform: translateX(-8px); filter: none }
+.keys { height: min(42cqh, 300px); display: flex; flex-direction: column; flex: 1; white-space: nowrap }
+.phone .keys button { text-align: left; padding: 2px 10px; border-radius: 12px; display: flex; flex-direction: column; justify-content: center; flex-basis: 46px; line-height: 1.15 }
+.keys b { font-size: 20px } .keys span { font-size: 15px } .phone .keys button[aria-pressed='true'] { background: #fff; color: #16171b }
+.mail { flex: 1; min-height: 0; position: relative; overflow: hidden } .mail .in { position: absolute; width: min(38cqw, 26cqh); left: 50%; translate: -50%; top: 4%; transition: top .7s cubic-bezier(.4, 0, .2, 1); filter: drop-shadow(0 10px 10px #0006) }
+.env { position: absolute; left: 12%; right: 12%; bottom: 8%; height: 50%; background: linear-gradient(#f2dfb4, #e3c68d); border-radius: 8px; box-shadow: inset 0 14px 0 #cfae70, 0 14px 20px -8px #0008; display: grid; place-items: center; transition: transform .7s }
+.env span { background: #fff; color: #16171b; padding: 10px 14px; border-radius: 4px; font-size: 15px; font-weight: 600 }
+.deal.shipped .in { top: 46%; opacity: 0; transition: top .7s, opacity .1s .6s } .deal:is(.arrived, .unpaid, .done) .in { top: 2%; z-index: 1 } .deal:is(.arrived, .unpaid, .done) .env { transform: translateY(22%) }
+.dots { display: flex; padding: 0 10px 16px !important } .dots li { flex: 1; text-align: center; font-size: 14px; position: relative; font-weight: 500 }
+.dots span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; margin: 0 auto 4px; border: 2px solid #fff; background: var(--field); position: relative; z-index: 1 }
+.dots li + li::before { content: ''; position: absolute; top: 13px; right: 50%; width: 100%; height: 2px; background: #fff8 }
+.dots .done span { background: #fff; color: #16171b } .dots .now { font-weight: 800 } .dots .now span { box-shadow: 0 0 0 5px #fff5 } .phone .dots svg { width: 16px; height: 16px; stroke-width: 3.4 }
+
+/* ---------- 2. Binder. Onest; white or black, cobalt for what you can press, a dot for what needs you ---------- */
+.bi { --bg: light-dark(#fff, #0e0f11); --ink: light-dark(#111317, #f2f3f5); --soft: light-dark(#5b606b, #a6abb6); --rule: light-dark(#e2e4e9, #2a2d33); --plane: light-dark(#f1f2f5, #1a1c20); --act: light-dark(#1f46e0, #9db3ff); --on: light-dark(#fff, #0a1440); --you: light-dark(#b32d00, #ff9d73); --ok: light-dark(#146c3b, #79d6a0); position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); font: 15px/1.42 Onest, system-ui, sans-serif }
+.scrolly { flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px 16px; display: flex; flex-direction: column; gap: 14px } .scrolly > * { flex: none }
+.bi header { display: flex; align-items: center; gap: 6px; min-height: 56px; padding-top: 8px } .bi header h2 { font-size: 22px; font-weight: 700; flex: 1; letter-spacing: -.01em } .bi header .round { margin-left: -12px }
+.muted { color: var(--soft) } .bi .fine { color: var(--soft); font-size: 14px }
+.sum { display: flex; gap: 24px } .sum dt { color: var(--soft); font-size: 14px } .sum dd { font-size: 30px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15 }
+.filters { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none } .phone .filters button { flex: none; padding: 0 13px; border-radius: 10px; background: var(--plane); font-weight: 600 } .phone .filters [aria-pressed='true'] { background: var(--ink); color: var(--bg) }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 10px; align-items: start } .phone .cell { text-align: left; display: block; line-height: 1.3 } .cell b { display: block; margin-top: 7px; font-size: 14px; overflow: hidden; text-overflow: ellipsis } .cell .num { display: block; font-size: 14px } .st { display: block; font-size: 13px; color: var(--soft) } .st.you { color: var(--you); font-weight: 600 } .st.done { color: var(--ok) }
+.tabbar { display: flex; border-top: 1px solid var(--rule); padding: 4px 8px 8px } .phone .tabbar button { flex: 1; min-height: 50px; display: grid; justify-items: center; align-content: center; font-size: 13px; font-weight: 600; color: var(--soft) } .phone .tabbar [aria-current] { color: var(--act) }
+.foot { padding: 10px 16px; border-top: 1px solid var(--rule); display: grid; gap: 8px } .foot:empty { display: none }
+.bi .main { background: var(--act); color: var(--on); border-radius: 12px; font-size: 17px } .bi .second { border-radius: 12px; min-height: 46px; background: var(--plane) } .foot .ok { font-size: 14px }
+.bi .ask { background: var(--bg); border-radius: 18px 18px 0 0 }
+.top { display: grid; grid-template-columns: 38% 1fr; gap: 16px; align-items: center } .bi .lab { font-size: 14px; color: var(--soft); margin-top: 8px } .top .price { font-size: 38px; font-weight: 700; letter-spacing: -.03em; line-height: 1.05 } .firm { font-weight: 600 } .bi .firm { font-size: 14px; margin-top: 4px }
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--rule); border-block: 1px solid var(--rule) } .facts div { background: var(--bg); padding: 9px 0 } .facts div:nth-child(even) { padding-left: 14px } .facts dt { font-size: 13px; color: var(--soft) } .facts dd { font-weight: 600 }
+.phone .peek { display: block; text-align: left } .peek > span:first-child { font-weight: 700; color: var(--act); text-decoration: underline; text-underline-offset: 3px } .peek small { font-size: 13px; color: var(--soft) }
+.mekko { position: relative; display: flex; gap: 2px; margin: 6px 0; align-items: stretch } .mekko.full { margin: 4px 0 28px } .mekko .col { display: flex; flex-direction: column; justify-content: flex-end; flex-basis: 0; position: relative } .phone .mekko button.col { padding: 0; min-height: 0 }
+.blk { display: block; background: light-dark(#aebcf5, #35468f); border-radius: 3px 3px 0 0 } .mekko [aria-pressed='true'] .blk { background: light-dark(#1f46e0, #9db3ff) } .tick { position: absolute; top: 100%; left: 0; right: 0; text-align: center; font-weight: 600; padding-top: 4px } .mekko [aria-pressed='true'] .tick { text-decoration: underline; text-decoration-thickness: 2px }
+.avg { position: absolute; left: 0; right: 0; border-top: 2px solid var(--ink); pointer-events: none } .avg em { position: absolute; left: 0; bottom: 3px; font-style: normal; font-weight: 700; background: var(--bg); padding: 0 6px; border-radius: 4px }
+.bi table { border-collapse: collapse; font-size: 14px; width: 100% } .bi :is(th, td) { text-align: right; padding: 7px 4px; border-bottom: 1px solid var(--rule); font-weight: 500 } .bi thead th { color: var(--soft); font-size: 13px; vertical-align: bottom } .bi th:first-child { text-align: left } .bi tr.on { background: var(--plane) } .bi tfoot :is(th, td) { font-weight: 700; border: 0; border-top: 2px solid var(--ink) } .bi td:last-child { font-weight: 700 }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px } .pair figure { opacity: .6 } .pair :is(.now, .pass) { opacity: 1 } .slot { aspect-ratio: 63 / 88; border-radius: 10px; background: var(--plane); border: 2px dashed var(--soft) } .now .slot { border-color: var(--act) } .pair .blur { filter: blur(3px) } .pair figcaption { display: flex; justify-content: space-between; flex-wrap: wrap; margin-top: 6px } .pass b { color: var(--ok) }
+.checks { display: grid; gap: 4px } .checks li { display: flex; align-items: center; gap: 10px } .checks span { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 2px var(--rule) } .phone .checks svg { width: 15px; height: 15px; stroke-width: 3.4 } .checks .yes span { background: var(--ok); color: var(--bg); box-shadow: none } .checks .no { font-weight: 700; color: var(--you) } .checks .no span { background: var(--you); color: var(--bg); box-shadow: none } .bi .hint { font-weight: 600 }
+.meter { display: flex; gap: 4px } .meter span { flex: 1; height: 8px; border-radius: 4px; background: var(--rule) } .meter .done { background: var(--act) } .meter .now { background: linear-gradient(90deg, var(--act) 50%, var(--rule) 50%) }
+.next h3 { font-size: 22px; margin: 2px 0 4px !important } .next .lab { margin: 0; color: var(--act); font-weight: 700 }
+.log li { display: flex; gap: 12px; align-items: center; min-height: 36px; border-bottom: 1px solid var(--rule); color: var(--soft) } .log b { flex: 1; font-weight: 500 } .log .done { color: var(--ink) } .log .now { color: var(--ink) } .log .now b { font-weight: 700 } .log span { width: 20px; display: grid; place-items: center } .log .now span::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--act) } .phone .log svg { width: 18px; height: 18px; color: var(--act) }
+
+/* ---------- 3. Ticket. Archivo, wide for money; today's green as the ground, white paper, coral for your move ---------- */
+/* .roll scrolls, so the confirm step stays at the foot of the screen */
+.ti { --ground: light-dark(#0f5b4a, #06231c); --paper: light-dark(#fff, #16302a); --ink: light-dark(#10201c, #eef6f3); --soft: light-dark(#4f625c, #a9bfb8); --rule: light-dark(#b9c9c3, #41615a); --tint: light-dark(#e3f2ed, #1e4239); --coral: #ff8066; position: absolute; inset: 0; background: var(--ground); color: #fff; font: 16px/1.42 Archivo, system-ui, sans-serif }
+.roll { position: absolute; inset: 0; display: flex; flex-direction: column; overflow-y: auto; padding: 0 14px 16px }
+.ti header { display: flex; align-items: center; gap: 4px; min-height: 64px; padding-top: 6px; flex: none } .ti header h2 { font-size: 22px; font-weight: 700; flex: 1 } .ti header .round { margin-left: -8px } .ti .pill { display: flex; align-items: center; gap: 6px; font-weight: 700; padding: 0 14px 0 10px; border-radius: 6px; box-shadow: inset 0 0 0 2px #fff }
+.tk { flex: none; display: flex; flex-direction: column; color: var(--ink); filter: drop-shadow(0 10px 14px #0005); animation: in .35s cubic-bezier(.2, .8, .2, 1) } .tk.grow { flex: 1 0 auto }
+.tk .body { background: var(--paper); border-radius: 10px 10px 0 0; padding: 18px 20px 16px; flex: 1; -webkit-mask: radial-gradient(circle 11px at 0 100%, #0000 98%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle 11px at 100% 100%, #0000 98%, #000) 100% 0 / 51% 100% no-repeat; mask: radial-gradient(circle 11px at 0 100%, #0000 98%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle 11px at 100% 100%, #0000 98%, #000) 100% 0 / 51% 100% no-repeat }
+.tk .stub { background: var(--paper); border-radius: 0 0 10px 10px; padding: 18px 20px; display: grid; gap: 8px; position: relative; -webkit-mask: radial-gradient(circle 11px at 0 0, #0000 98%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle 11px at 100% 0, #0000 98%, #000) 100% 0 / 51% 100% no-repeat; mask: radial-gradient(circle 11px at 0 0, #0000 98%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle 11px at 100% 0, #0000 98%, #000) 100% 0 / 51% 100% no-repeat }
+.tk .stub::before { content: ''; position: absolute; top: -1px; left: 18px; right: 18px; border-top: 2px dashed var(--rule) }
+.crop { display: block; height: 156px; margin: -18px -20px 14px; overflow: hidden } .phone .crop .art { border-radius: 0; margin-top: -38% }
+.ti .lab { color: var(--soft); font-weight: 600 } .ti h3 { font-size: 22px; font-weight: 700 } .ti h3.big { font-size: 26px; margin-bottom: 14px } .ti .muted { color: var(--soft) }
+.ti .price { font-size: 40px; font-weight: 800; font-stretch: 118%; letter-spacing: -.03em; line-height: 1.05 } .ti .price.huge { font-size: 52px } .ti .lab + .price { margin-top: 2px } .ti .muted + .lab { margin-top: 12px }
+.ti .main { background: var(--coral); color: #2a0d06; border-radius: 6px; font-size: 18px } .ti .second { border-radius: 6px; box-shadow: inset 0 0 0 2px var(--ink) } .ti .text { font-weight: 700; text-decoration: underline; text-underline-offset: 4px; justify-self: center }
+.ti .ask { background: var(--paper); color: var(--ink); border-radius: 10px 10px 0 0 } .ti .fine { font-size: 14px; color: var(--soft) }
+.pile { margin-top: 12px !important } .pile li { margin-top: 6px } .phone .pile button { display: flex; width: 100%; align-items: center; gap: 12px; text-align: left; background: var(--paper); color: var(--ink); border-radius: 8px; padding: 6px 14px 6px 8px } .pile button > span:nth-child(2) { flex: 1 } .pile small { display: block; font-size: 14px; color: var(--soft) } .pile .num { font-weight: 700 } .mini { width: 42px; flex: none }
+.terms { margin: 10px 0 2px !important; display: grid; gap: 4px } .terms li { padding-left: 16px; position: relative } .terms li::before { content: ''; position: absolute; left: 0; top: .5em; width: 7px; height: 7px; background: var(--ink) }
+.ti .table { height: 38cqh; border-radius: 6px } .ti .lay { width: 46%; left: 27% } .ti .hint { font-weight: 600; margin-top: 12px; min-height: 46px } .ti .hint.blurry { color: light-dark(#a32a10, #ffab98) }
+.bill li { border-bottom: 1px solid var(--rule) } .phone .bill button { display: flex; width: 100%; align-items: baseline; gap: 10px; text-align: left; padding: 11px 0 } .bill .g { font-weight: 700; width: 62px; flex: none } .bill .how { flex: 1; color: var(--soft) } .bill b { font-size: 19px } .bill p { padding: 0 0 12px 72px !important; font-size: 15px }
+.stub.total { grid-template-columns: 1fr auto; align-items: baseline; font-weight: 700 } .stub.total .fine { grid-column: 1 / -1; font-weight: 400 }
+.row { display: flex; justify-content: space-between; align-items: start } .row .mini { width: 64px }
+.stamps { margin-top: 14px !important } .stamps li { display: flex; align-items: center; gap: 12px; min-height: 46px; color: var(--soft) } .stamps b { flex: 1; font-weight: 500 } .ring { width: 34px; height: 34px; border-radius: 50%; border: 2px dashed var(--rule); display: grid; place-items: center } .stamps .done { color: var(--ink) } .stamps .done .ring { border: 3px double light-dark(#0f5b4a, #8fdcc5); color: light-dark(#0f5b4a, #8fdcc5); transform: rotate(-12deg) } .stamps .now { color: var(--ink) } .stamps .now b { font-weight: 800 } .stamps .now .ring { border: 3px solid var(--coral) } .phone .stamps svg { width: 18px; height: 18px; stroke-width: 3.2 }
+.who { justify-self: start; font-weight: 700; padding: 3px 10px !important; border-radius: 4px; background: var(--tint) } .mine .who { background: var(--coral); color: #2a0d06 }
+
+@media (prefers-reduced-motion: reduce) { .phone *, #row { animation: none !important; transition: none !important; scroll-behavior: auto !important } }
