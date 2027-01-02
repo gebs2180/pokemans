@@ -826,6 +826,8 @@ export type CompRequest = {
   marketplace: string
   url: string | null
   note: string | null
+  /** Without a url, which of the sales alike in every field this is, from 1: two in one file can both be real. */
+  copy?: number
 }
 
 export type CompView = {
