@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rawmark new look</title>
+<meta name="claude:search" content="A clickable, full-screen prototype of a refined visual design for a card-selling app. Trading cards light the page with their own colours, tilt and shine under touch, and move between screens. Browse your cards, see a firm offer, sell, follow the sale, or view the buyers' market. Also: UI mock-up, theme concept, app redesign.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="glow" aria-hidden="true"></div>
+<header class="top">
+  <a class="brand" href="#home">Rawmark</a>
+  <nav aria-label="Main"><a href="#home">Cards</a><a href="#add">Add</a><a href="#sale">Sales</a><a href="#market">Market</a></nav>
+  <button type="button" id="theme" aria-label="Switch between light and dark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button>
+</header>
+<main id="app"></main>
+<dialog id="ask" aria-labelledby="ask-t"></dialog>
+<script src="cards.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

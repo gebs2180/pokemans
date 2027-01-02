@@ -1,0 +1,110 @@
+/* Neutral paper and ink; every bit of colour on the page is the card's own. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f3f2f0, #0c0c0d); --ink: light-dark(#131314, #f5f4f2); --soft: light-dark(#454448, #d0ced2);
+  --pane: light-dark(#ffffffe6, #1b1b1ee6); --solid: light-dark(#fff, #1b1b1e); --line: light-dark(#13131417, #ffffff1c); --fill: light-dark(#1313140d, #ffffff14);
+  --go: light-dark(#0c6b3d, #7bdba6); --you: light-dark(#9a3d00, #ffb27d);
+  --lit: .48;
+  --edge: inset 0 0 0 1px light-dark(#ffffffb3, #ffffff14), 0 0 0 .5px light-dark(#0000001a, #000), 0 18px 40px -24px light-dark(#0005, #000);
+  --spring: linear(0, .009, .035 2.1%, .141, .281 6.7%, .723 12.9%, .938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, .991, .977 51%, .974 53.8%, .975 57.1%, .997 69.8%, 1.003 76.9%, 1.004 83.8%, 1);
+}
+:root[data-theme='light'] { color-scheme: light } :root[data-theme='dark'] { color-scheme: dark }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --lit: .33 } } :root[data-theme='dark'] { --lit: .33 }
+* { box-sizing: border-box; min-width: 0 }
+html { scroll-padding-top: 76px }
+body { margin: 0; min-height: 100dvh; background: var(--bg); color: var(--ink); font: 16px/1.5 Geist, system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; overflow-x: clip; padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px)) }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0 } ul, ol { list-style: none }
+h1, h2, h3 { line-height: 1.08; letter-spacing: -.035em; font-weight: 650; text-wrap: balance; outline: 0 }
+a { color: inherit } button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent }
+:focus-visible { outline: 2.5px solid var(--ink); outline-offset: 3px } h1:focus-visible { outline: 0 } /* focus moves there for screen readers, not as a control */
+svg:not(.art) { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none }
+.soft { color: var(--soft) } .small { font-size: 14px }
+
+/* The card's own light, thrown on the page. Drawn tiny, blurred, then scaled up, so it costs a phone next to nothing. */
+#glow { position: absolute; inset: 0 0 auto; height: min(900px, 110vh); z-index: -1; overflow: hidden; -webkit-mask: linear-gradient(#000 35%, #0000); mask: linear-gradient(#000 35%, #0000) }
+#glow .art { position: absolute; left: 50%; top: -12%; width: 90px; transform: translateX(-50%) scale(max(7, calc(100vw / 62px))); transform-origin: 50% 0; filter: blur(13px) saturate(1.5); opacity: var(--lit); animation: lit .9s both }
+@keyframes lit { from { opacity: 0 } }
+
+/* Bar on top, floating tabs below on a phone */
+.top { position: relative; z-index: 5; display: flex; align-items: center; gap: 12px; padding: max(10px, env(safe-area-inset-top, 0px)) max(18px, calc((100vw - 1124px) / 2)) 10px }
+.brand { font-weight: 750; font-size: 19px; letter-spacing: -.045em; text-decoration: none; min-height: 44px; display: grid; place-items: center }
+#theme { margin-left: auto; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center }
+.top nav { position: fixed; z-index: 6; left: 50%; translate: -50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; padding: 5px; border-radius: 30px; background: var(--pane); -webkit-backdrop-filter: blur(24px) saturate(1.7); backdrop-filter: blur(24px) saturate(1.7); box-shadow: var(--edge) }
+.top nav a { min-height: 46px; padding: 0 17px; display: grid; place-items: center; border-radius: 24px; text-decoration: none; font-weight: 550; font-size: 15px; color: var(--soft); transition: color .2s }
+.top nav a[aria-current] { color: var(--ink); background: var(--fill) }
+main { max-width: 1160px; margin: 0 auto; padding: 6px 18px 0 }
+
+/* Buttons */
+.btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 56px; padding: 0 22px; border-radius: 28px; background: var(--ink); color: var(--bg); font-weight: 600; font-size: 17px; letter-spacing: -.01em; text-decoration: none; text-align: center; transition: scale .35s var(--spring) }
+.btn:active { scale: .965 } .btn.quiet { background: var(--fill); color: var(--ink) }
+.btn.glass { background: #fff; color: #131314 }
+.pane { background: var(--pane); -webkit-backdrop-filter: blur(30px) saturate(1.6); backdrop-filter: blur(30px) saturate(1.6); border-radius: 28px; box-shadow: var(--edge); padding: 22px }
+.sim { width: 100%; min-height: 50px; border-radius: 25px; box-shadow: inset 0 0 0 1.5px var(--line); font-size: 15px; color: var(--soft) }
+
+/* The card: tilts to the finger, and its foil moves with it */
+.card { --x: 50%; --y: 30%; --rx: 0deg; --ry: 0deg; position: relative; display: block; width: 100%; aspect-ratio: 630 / 880; perspective: 900px; touch-action: pan-y }
+.card .tilt { position: absolute; inset: 0; border-radius: 4.8% / 3.4%; transform: rotateX(var(--rx)) rotateY(var(--ry)); transition: transform .7s var(--spring); transform-style: preserve-3d; box-shadow: 0 40px 50px -28px #0009, 0 10px 16px -8px #0005 }
+.card.live .tilt { transition: transform .08s linear }
+.art { display: block; width: 100%; height: auto; border-radius: 4.8% / 3.4% }
+.foil, .shine { position: absolute; inset: 0; border-radius: inherit; pointer-events: none }
+.foil { inset: 5.6% 7.8%; border-radius: 2%; opacity: 0; mix-blend-mode: color-dodge; background: repeating-linear-gradient(115deg, #ff6f91 0 6%, #ffd36f 10%, #7dffb0 16%, #6fd3ff 22%, #b48bff 28%, #ff6f91 34%) var(--x) var(--y) / 260% 260%; transition: opacity .4s }
+.shine { background: radial-gradient(circle at var(--x) var(--y), #ffffffa6, #fff0 46%); mix-blend-mode: soft-light; opacity: 0; transition: opacity .4s } .card.live .shine { opacity: 1 }
+.card.live .foil { opacity: .42 }
+
+/* Your cards */
+.lead { display: grid; gap: 26px; justify-items: center; padding-top: 6px }
+.lead .card { width: min(62vw, 300px); view-transition-name: hero } .lead .say { width: 100%; max-width: 420px; text-align: center; display: grid; gap: 6px } .lead h1 { font-size: 40px } .lead .btn { margin-top: 14px }
+.big { font-size: 20px; font-weight: 550; letter-spacing: -.02em }
+.shelf { margin-top: 44px } .shelf h2, .market h1 { font-size: 26px; margin-bottom: 16px }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 16px }
+.item { display: block; text-decoration: none; text-align: left; width: 100%; transition: scale .4s var(--spring) } .item:active { scale: .97 }
+.item .art { box-shadow: 0 20px 26px -18px #0007 } .item b { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; font-weight: 600; letter-spacing: -.015em } .item span { font-size: 14px; color: var(--soft) } .item span.you { color: var(--you); font-weight: 550 } .item span.done { color: var(--go) }
+
+/* One card */
+.detail { display: grid; gap: 24px } .stage { display: grid; justify-items: center; padding: 4px 0 6px } .stage .card { width: min(64vw, 27dvh); view-transition-name: hero }
+.info { display: grid; gap: 14px } .name { text-align: center; display: grid; gap: 2px } .name h1 { font-size: 24px } .price { font-size: clamp(64px, 19vw, 92px); font-weight: 680; line-height: 1; letter-spacing: -.065em; margin: 12px 0 6px; display: flex; justify-content: center; overflow: hidden }
+.price span { display: inline-block; animation: roll .9s var(--spring) both; animation-delay: calc(var(--i) * 45ms) } .price .cents { font-size: .5em; letter-spacing: -.04em; align-self: flex-start; margin-top: .14em }
+@keyframes roll { from { transform: translateY(70%); opacity: 0 } }
+.pane h2 { font-size: 21px; margin-bottom: 4px } .pane > p + * { margin-top: 18px }
+.odds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; align-items: end; height: 168px; margin-top: 18px } .odds li { display: grid; align-content: end; height: 100%; text-align: center; font-weight: 600; gap: 6px; grid-template-rows: auto auto auto }
+.odds i { display: block; border-radius: 12px; background: var(--fill); height: calc(var(--p) * 2.25px); transform-origin: bottom; animation: grow .8s var(--spring) both; animation-delay: calc(var(--i) * 60ms) } .odds .top1 i { background: var(--ink) } .odds small { font-size: 14px; color: var(--soft); font-weight: 500 }
+@keyframes grow { from { transform: scaleY(.1) } }
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 16px } .sides figure { margin: 0 } .lines { position: relative } .lines svg + svg { position: absolute; inset: 0; overflow: visible; border-radius: 0 } .lines svg + svg path { stroke: #fff; stroke-width: 6; filter: drop-shadow(0 0 2px #000) } .sides figcaption { margin-top: 10px; font-size: 14px; line-height: 1.4 } .sides b { display: block; font-size: 16px }
+.mix { display: flex; gap: 3px; height: 52px } .mix i { border-radius: 8px; background: var(--ink); flex-basis: 0; animation: grow .7s var(--spring) both } .mix i:first-child { border-radius: 16px 8px 8px 16px } .mix i:last-child { border-radius: 4px 16px 16px 4px }
+.sum li { display: grid; grid-template-columns: 62px 1fr auto; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); align-items: baseline } .sum b { font-weight: 600 } .sum li:last-child { border: 0; font-size: 19px; padding-bottom: 0 } .sum li:last-child b { font-weight: 680 }
+.steps li { display: grid; grid-template-columns: 30px 1fr; gap: 12px; padding: 9px 0 } .steps b { display: block; font-weight: 600 }
+.num { width: 28px; height: 28px; border-radius: 50%; background: var(--fill); display: grid; place-items: center; font-weight: 600; font-size: 14px }
+.dock { position: sticky; z-index: 4; top: calc(10px + env(safe-area-inset-top, 0px)); bottom: calc(88px + env(safe-area-inset-bottom, 0px)) } .dock .btn { box-shadow: 0 14px 24px -14px #0008 }
+
+/* After the sale */
+.move { text-align: center; display: grid; gap: 8px; justify-items: center } .move h1 { font-size: 38px } .move p { max-width: 38ch } .move .who { font-weight: 600; padding: 5px 14px; border-radius: 16px; background: var(--ink); color: var(--bg); font-size: 14px } .move .who.wait { background: var(--fill); color: var(--ink) }
+.rail { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; width: 100% } .rail li { font-size: 13px; color: var(--soft); text-align: center } .rail li::before { content: ''; display: block; height: 6px; border-radius: 3px; background: var(--fill); margin-bottom: 8px } .rail .done::before { background: var(--ink) } .rail .now { color: var(--ink); font-weight: 600 } .rail .now::before { background: linear-gradient(90deg, var(--ink) 45%, var(--fill) 45%) }
+.acts { display: grid; gap: 10px } .sale .stage .card { width: min(40vw, 380px) }
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 18px } .facts dt { font-size: 14px; color: var(--soft) } .facts dd { font-weight: 600 }
+
+/* Adding a card */
+.cam { position: relative; border-radius: 34px; overflow: hidden; height: min(620px, calc(100dvh - 190px)); min-height: 480px; max-width: 520px; margin: 0 auto; background: radial-gradient(circle at 55% 28%, #55585d, #1d1e21 72%); color: #fff; display: grid; grid-template-rows: auto 1fr auto; padding: 20px; box-shadow: 0 30px 60px -34px #000c }
+.cam header { display: flex; justify-content: space-between; align-items: center } .cam h1 { font-size: 24px } .cam header span { font-weight: 600 } .cam .hold { display: grid; place-items: center; position: relative } .cam .hold > .art { width: min(50vw, 38dvh, 240px); transform: rotate(2deg); transition: filter .4s; filter: drop-shadow(0 18px 18px #0009) } .cam.blurry .hold > .art { filter: blur(6px) }
+.cam .ring { position: absolute; width: min(60vw, 45dvh, 288px); aspect-ratio: 63 / 86; border-radius: 26px; box-shadow: 0 0 0 3px #ffffffd9, 0 0 0 200vmax #0005; transition: box-shadow .4s } .cam.blurry .ring { box-shadow: 0 0 0 4px #ffc26b, 0 0 0 200vmax #0005 } .cam.done .ring, .cam.back .ring { box-shadow: 0 0 0 4px #86e5ad, 0 0 0 200vmax #0005 }
+.cam footer { position: relative; display: grid; gap: 12px; text-align: center; font-weight: 550 } .cam header { position: relative; z-index: 1 }
+
+/* The market */
+.market .soft { margin: -8px 0 22px; max-width: 54ch } .offers { display: grid; gap: 20px } .offer { display: grid; grid-template-columns: 40% 1fr; gap: 18px; align-items: center; padding: 16px } .offer h2 { font-size: 21px } .offer .amt { font-size: 32px; font-weight: 680; letter-spacing: -.05em; line-height: 1.2 } .offer .btn { min-height: 46px; font-size: 15px; margin-top: 12px; padding: 0 10px }
+
+/* Confirming: a sheet on a phone, a card on a desktop */
+dialog { border: 0; padding: 26px 22px calc(22px + env(safe-area-inset-bottom, 0px)); background: var(--solid); color: var(--ink); width: 100%; max-width: 560px; margin: auto auto 0; border-radius: 32px 32px 0 0 } dialog[open] { display: grid; gap: 12px; animation: rise .5s var(--spring) } dialog::backdrop { background: #000a; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px) } dialog h2 { font-size: 27px } dialog .acts { margin-top: 8px }
+@keyframes rise { from { transform: translateY(30%) } }
+
+::view-transition-group(hero) { animation-duration: .5s; animation-timing-function: cubic-bezier(.3, 1.2, .4, 1) } ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .28s }
+
+@media (min-width: 860px) {
+  body { padding-bottom: 60px }
+  .top nav { position: static; translate: none; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; margin-left: 20px } .top nav a { min-height: 44px }
+  main { padding-top: 26px }
+  .lead { grid-template-columns: 1fr 1fr; align-items: center; gap: 72px; min-height: 480px } .lead .card { width: 340px; justify-self: end } .lead .say { text-align: left; justify-self: start } .lead h1 { font-size: 64px } .lead .btn { width: auto; justify-self: start; padding: 0 34px }
+  .shelf { margin-top: 64px } .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 30px 24px } .item:hover .art { translate: 0 -5px } .item .art { transition: translate .5s var(--spring) }
+  .detail { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 72px; align-items: start } .stage { position: sticky; top: 32px } .sale .stage .card, .stage .card { width: min(100%, 380px, 58vh) }
+  .name, .move { text-align: left; justify-items: start } .price { justify-content: start } .move h1 { font-size: 52px } .dock { position: static }
+  .offers { grid-template-columns: 1fr 1fr } dialog { margin: auto; border-radius: 32px; padding: 32px }
+}
+@media (prefers-reduced-motion: reduce) { *, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; transition: none !important } }
