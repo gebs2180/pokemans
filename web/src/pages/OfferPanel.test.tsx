@@ -68,6 +68,14 @@ function stubApi(
   return posts
 }
 
+/** Someone comes back to the page after {@code minutes}, which refreshes it. */
+async function comeBackAfter(minutes: number) {
+  const now = Date.now()
+  vi.spyOn(Date, 'now').mockReturnValue(now + minutes * 60_000)
+  await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+  vi.mocked(Date.now).mockRestore()
+}
+
 describe('likelyRungs', () => {
   it('shows the likely grades, then the best price for anything lower', () => {
     const { likely, lower } = likelyRungs(rungs)
@@ -215,6 +223,47 @@ describe('OfferPanel', () => {
         paymentMethod: 'ZELLE', paymentHandle: 'sam@example.com',
       },
     })
+  })
+
+  it('posts nothing when the price has moved, says so, and asks again at the new price', async () => {
+    const user = userEvent.setup()
+    const moved = 'The price has changed. Get a new offer.'
+    const voided = { reason: 'The price changed', at: '2026-10-20T10:00:00Z', by: null }
+    let post = () => respond(409, { detail: moved, code: 'PRICE_CHANGED' })
+    const posts = stubApi(
+      [{ offer: offer(), listing: null }, { offer: offer({ voided }), listing: null }, { offer: offer({ id: 'offer2', price: 380.5 }), listing: null }],
+      address,
+      () => post(),
+    )
+    render(<OfferPanel orgId="org1" cardId="card1" />)
+
+    await user.click(await screen.findByRole('button', { name: 'Sell for $419.98' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm: post for $419.98' }))
+    expect(await screen.findByText(moved)).toBeInTheDocument()
+    expect(await screen.findByText(/We withdrew this offer on Oct 20: The price changed\./)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /(Sell|post) for/ })).not.toBeInTheDocument()
+
+    post = () => respond(201, {})
+    await user.click(screen.getByRole('button', { name: 'Get a new offer' }))
+    // The old yes was to the old price: the new one is shown, and asked about, from the start.
+    await user.click(await screen.findByRole('button', { name: 'Sell for $380.50' }))
+    expect(screen.queryByText(moved)).not.toBeInTheDocument()
+    expect(screen.queryByText('$419.98')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Confirm: post for $380.50' }))
+    await waitFor(() => expect(posts.at(-1)).toEqual({ url: '/api/orgs/org1/cards/card1/listings', body: { offerId: 'offer2' } }))
+  })
+
+  it('takes the price back when the offer runs out with the page open, a confirmation included', async () => {
+    const user = userEvent.setup()
+    stubApi([{ offer: offer(), listing: null }, { offer: offer({ expired: true }), listing: null }], address)
+    render(<OfferPanel orgId="org1" cardId="card1" />)
+
+    await user.click(await screen.findByRole('button', { name: 'Sell for $419.98' }))
+    expect(screen.getByRole('button', { name: 'Confirm: post for $419.98' })).toBeInTheDocument()
+    await comeBackAfter(11)
+    expect(await screen.findByText('This offer has expired; prices move.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /(Sell|post) for/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Get a new offer' })).toBeInTheDocument()
   })
 
   it('asks before withdrawing a posted card', async () => {
@@ -600,14 +649,6 @@ describe('MarketPage', () => {
     expect(fetch.mock.calls.some(([url]) => url === '/api/orgs/b1/market/l1/accept')).toBe(true)
   })
 
-  /** Someone comes back to the page after {@code minutes}, which refreshes it. */
-  async function comeBackAfter(minutes: number) {
-    const now = Date.now()
-    vi.spyOn(Date, 'now').mockReturnValue(now + minutes * 60_000)
-    await act(async () => document.dispatchEvent(new Event('visibilitychange')))
-    vi.mocked(Date.now).mockRestore()
-  }
-
   it('says when the card being confirmed has sold meanwhile', async () => {
     const user = userEvent.setup()
     const items = [item]
@@ -660,6 +701,23 @@ describe('MarketPage', () => {
     await comeBackAfter(11)
     expect(await screen.findByText(/You didn't buy Umbreon VMAX/)).not.toHaveFocus()
     expect(buy).toHaveFocus()
+  })
+
+  it("doesn't buy a card whose price has moved, and says so once it has left the list", async () => {
+    const user = userEvent.setup()
+    const items = [item]
+    stubMarket(items, () => {
+      items.length = 0
+      return respond(409, { detail: 'The price has changed. Get a new offer.', code: 'PRICE_CHANGED' })
+    })
+    renderMarket()
+
+    await user.click(await screen.findByRole('button', { name: 'Buy' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm: buy for $419.98' }))
+    expect(await screen.findByText(/^You didn't buy Umbreon VMAX: We checked the price again and it no longer stands/)).toHaveFocus()
+    // The server's words are for the seller.
+    expect(screen.queryByText(/Get a new offer/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/You bought/)).not.toBeInTheDocument()
   })
 
   /** The card is listed until someone tries to buy it, then it's gone. */
@@ -971,6 +1029,27 @@ describe('MarketPage', () => {
     // Focus stays with what they just did.
     expect(doubt).not.toHaveFocus()
     expect(screen.getByText(/You bought Mew/).parentElement).toHaveFocus()
+  })
+
+  it.each([
+    [403, undefined, 'The buyer terms have changed.'],
+    [409, 'CONFLICT', 'This changed while you were saving it.'],
+  ])('keeps a doubt when the second try never got to the card (%s %s)', async (status, code, detail) => {
+    const user = userEvent.setup()
+    const items = [item]
+    let tries = 0
+    stubMarket(items, () => (++tries === 1 ? respond(503, { detail: 'No answer' }) : respond(status, { detail, code })))
+    renderMarket()
+
+    for (let i = 0; i < 2; i++) {
+      await user.click(await screen.findByRole('button', { name: 'Buy' }))
+      await user.click(screen.getByRole('button', { name: 'Confirm: buy for $419.98' }))
+    }
+    expect(await screen.findByText(detail)).toBeInTheDocument()
+    items.length = 0
+    await comeBackAfter(11)
+    expect(await screen.findByText(/We can't tell if you bought Umbreon VMAX/)).toBeInTheDocument()
+    expect(screen.queryByText(/You didn't buy/)).not.toBeInTheDocument()
   })
 
   it('settles a doubt when a second try gets a clear answer', async () => {
