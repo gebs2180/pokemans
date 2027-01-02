@@ -23,7 +23,7 @@ import {
 } from '../api'
 import { MoneyInput } from '../inputs'
 import { safeHref } from '../safeHref'
-import { Chip, EmptyState, Field, Loading, PageError, RefreshError } from '../ui'
+import { Chip, EmptyState, Field, LoadError, Loading, PageError, RefreshError } from '../ui'
 import { useFormError } from '../useFormError'
 import { useLoad } from '../useLoad'
 import { AddressBox, AddressForm } from './AddressForm'
@@ -376,14 +376,7 @@ export function MarketPage() {
           </p>
         </div>
       )}
-      {addressError && (
-        <div className="alert alert-danger" role="alert">
-          <p>We couldn't check where your cards ship to, so we can't show what's for sale: {addressError}</p>
-          <button type="button" className="link" onClick={reloadAddress}>
-            Try again
-          </button>
-        </div>
-      )}
+      <LoadError what="We couldn't check where your cards ship to, so we can't show what's for sale" message={addressError} onRetry={reloadAddress} />
       {(!data || !shipTo) && !addressError && <Loading />}
       {shipTo && data?.length === 0 && (
         <EmptyState title="Nothing posted right now.">

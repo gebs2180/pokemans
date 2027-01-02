@@ -4,7 +4,7 @@ import { apiPath, useApi, type CardView } from '../api'
 import { message } from '../format'
 import { Loading, NotFound } from '../ui'
 import { PhotoPair } from './PhotoPair'
-import { pairOf, STEP_WORDS, uploadPhoto, type UploadStep } from './photoUpload'
+import { failedOnNewCard, failedUpload, pairOf, STEP_WORDS, uploadPhoto, type Shot, type UploadStep } from './photoUpload'
 
 /**
  * A card that doesn't exist yet: it's made with its first photo, so a mis-tap on "Add card" leaves nothing behind
@@ -24,18 +24,23 @@ export function NewCardPage() {
     setError(null)
     setStep('UPLOADING')
     let cardId: string | null = null
+    const left: Shot[] = [{ side: 'FRONT', file: front }]
+    if (back) left.push({ side: 'BACK', file: back })
     try {
       const card = await api<CardView>('POST', apiPath`/api/orgs/${orgId}/${kind}/${containerId}/cards`, { label: null, lot: false, quantity: 1 })
       cardId = card.id
-      await uploadPhoto(api, orgId, card.id, 'FRONT', front, setStep)
-      if (back) await uploadPhoto(api, orgId, card.id, 'BACK', back, setStep)
+      while (left.length > 0) {
+        await uploadPhoto(api, orgId, card.id, left[0], setStep)
+        left.shift()
+      }
     } catch (err) {
-      // Once the card exists, its own page shows what's still needed and takes the retry.
       if (!cardId) {
         setStep(null)
         setError(message(err))
         return
       }
+      // Once the card exists, its own page says what went wrong and takes the retry.
+      failedOnNewCard.set(cardId, failedUpload(err, left))
     }
     navigate(`/orgs/${encodeURIComponent(orgId)}/cards/${encodeURIComponent(cardId)}`, { replace: true, state: { focusBack: !back } })
   }

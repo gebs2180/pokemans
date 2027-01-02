@@ -38,16 +38,40 @@ export function Loading({ children = 'Loading…' }: { children?: ReactNode }) {
   return <p className="loading">{children}</p>
 }
 
-/** A page that couldn't be shown: why, and the way back. */
-export function PageError({ message }: { message: string }) {
+/**
+ * A page that couldn't be shown: why, another try (an installed app has no reload button), and the way back.
+ *
+ * @param onRetry tries again without leaving the page; the whole page reloads without one
+ */
+export function PageError({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <>
       <h1>Something went wrong</h1>
       <p className="error" role="alert">{message}</p>
+      <div className="actions">
+        <button type="button" onClick={onRetry ?? (() => window.location.reload())}>
+          Try again
+        </button>
+      </div>
       <p>
         <Link to="/">Go to your home page</Link>
       </p>
     </>
+  )
+}
+
+/** Part of a page that couldn't be loaded: what's missing and why, and a way to try again. Nothing when it didn't fail. */
+export function LoadError({ what, message, onRetry }: { what: string; message: string | null; onRetry: () => void }) {
+  if (message === null) return null
+  return (
+    <div className="alert alert-danger" role="alert">
+      <p>
+        {what}: {message}
+      </p>
+      <button type="button" className="link" onClick={onRetry}>
+        Try again
+      </button>
+    </div>
   )
 }
 

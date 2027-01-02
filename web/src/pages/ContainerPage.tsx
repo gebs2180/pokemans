@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { apiPath, deadlineText, useApi, type CardStatus, type CardView, type ContainerDetail, type Me, type ReportView } from '../api'
-import { Chip, EmptyState, Field, Loading, NotFound, PageError, StageChip } from '../ui'
+import { Chip, EmptyState, Field, LoadError, Loading, NotFound, PageError, StageChip } from '../ui'
 import { useFormError } from '../useFormError'
 import { useLoad } from '../useLoad'
 import { ReportsList } from './ReportsPanel'
@@ -47,7 +47,7 @@ export function ContainerView({
     [api, orgId, kind, containerId],
   )
   // Where each card is on the way to a sale; collections only (batches are for partners, who don't sell).
-  const { data: statuses, error: statusError } = useLoad(
+  const { data: statuses, error: statusError, refreshError: statusRefreshError, reload: reloadStatuses } = useLoad(
     () =>
       kind === 'collections'
         ? api<CardStatus[]>('GET', apiPath`/api/orgs/${orgId}/collections/${containerId}/status`)
@@ -154,11 +154,7 @@ export function ContainerView({
         {formError.message}
       </form>
 
-      {statusError && (
-        <p className="alert alert-warning" role="status">
-          Couldn't load where each card is: {statusError}
-        </p>
-      )}
+      <LoadError what="We couldn't load where each card is" message={statusError ?? statusRefreshError} onRetry={reloadStatuses} />
       {data.cards.length === 0 && <EmptyState title="No cards yet.">Add the first one above, then photograph it.</EmptyState>}
       <ul className="tile-list">
         {data.cards.map((card) => {

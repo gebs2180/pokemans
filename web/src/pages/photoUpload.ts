@@ -1,4 +1,5 @@
-import { apiPath, uploadToStorage, useApi, type PhotoView, type Side, type UploadSlot } from '../api'
+import { ApiError, apiPath, StorageError, uploadToStorage, useApi, type PhotoView, type Side, type UploadSlot } from '../api'
+import { message } from '../format'
 
 type Api = ReturnType<typeof useApi>
 
@@ -9,8 +10,18 @@ export const STEP_WORDS: Record<UploadStep, string> = {
   CHECKING: 'Checking focus and glare…',
 }
 
-/** Sends one photo of a card's side and has it checked; says each step as it starts. */
-export async function uploadPhoto(api: Api, orgId: string, cardId: string, side: Side, file: File, onStep: (step: UploadStep) => void) {
+/** One photo to send. @property photoId set once it's in storage: only the check is left, and asking for that twice is safe */
+export type Shot = { side: Side; file: File; photoId?: string }
+
+/** Sends one photo of a card's side and has it checked; says each step as it starts. Carries on where a failed try got to. */
+export async function uploadPhoto(api: Api, orgId: string, cardId: string, shot: Shot, onStep: (step: UploadStep) => void) {
+  const { side, file } = shot
+  if (!shot.photoId) shot.photoId = await store(api, orgId, cardId, side, file, onStep)
+  onStep('CHECKING')
+  return api<PhotoView>('POST', apiPath`/api/orgs/${orgId}/photos/${shot.photoId}/confirm`)
+}
+
+async function store(api: Api, orgId: string, cardId: string, side: Side, file: File, onStep: (step: UploadStep) => void) {
   onStep('UPLOADING')
   const slot = await api<UploadSlot>('POST', apiPath`/api/orgs/${orgId}/cards/${cardId}/photos`, {
     side,
@@ -19,9 +30,20 @@ export async function uploadPhoto(api: Api, orgId: string, cardId: string, side:
     sizeBytes: file.size,
   })
   await uploadToStorage(slot, file)
-  onStep('CHECKING')
-  return api<PhotoView>('POST', apiPath`/api/orgs/${orgId}/photos/${slot.photoId}/confirm`)
+  return slot.photoId
 }
+
+/** Photos that didn't get through, kept so the seller needn't take them again: many phones don't save a photo taken here. */
+export type FailedUpload = { side: Side; message: string; /** What's left to send, this one first; empty when sending it again can't help. */ left: Shot[] }
+
+/** A failed upload of the first of {@code left}. A refused photo isn't sent again; a dropped connection, a busy server or an expired slot is. */
+export function failedUpload(err: unknown, left: Shot[]): FailedUpload {
+  const again = !(err instanceof ApiError) || err instanceof StorageError || err.status >= 500 || [401, 403, 408, 429].includes(err.status)
+  return { side: left[0].side, message: message(err), left: again ? left : left.slice(1) }
+}
+
+/** From the page that made the card to the card's own page, which takes the retry. In memory only: a file can't go in a link. */
+export const failedOnNewCard = new Map<string, FailedUpload>()
 
 /** The two files of a two-photo choice, else null. */
 export function pairOf(list: FileList | null | undefined): [File, File] | null {

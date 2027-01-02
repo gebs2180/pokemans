@@ -13,7 +13,7 @@ import {
   type ShipAddress,
   type SoldPrice,
 } from '../api'
-import { RefreshError } from '../ui'
+import { LoadError, RefreshError } from '../ui'
 import { useLoad } from '../useLoad'
 import { AddressForm } from './AddressForm'
 import { OfferReveal } from './OfferReveal'
@@ -137,7 +137,7 @@ export function OfferPanel({
     () => api<ShipAddress | null>('GET', apiPath`/api/orgs/${orgId}/ship-address`).then((address) => ({ address })),
     [api, orgId],
   )
-  const { data: status, refreshError: statusRefreshError, reload: reloadStatus } = useLoad(
+  const { data: status, error: statusError, refreshError: statusRefreshError, reload: reloadStatus } = useLoad(
     () => api<CardStatus>('GET', apiPath`/api/orgs/${orgId}/cards/${cardId}/status`),
     [api, orgId, cardId],
     { keepFresh: true },
@@ -168,7 +168,7 @@ export function OfferPanel({
     }
   }
 
-  if (error) return <p className="error" role="alert">{error}</p>
+  if (error) return <LoadError what="We couldn't load your offer" message={error} onRetry={reload} />
   if (!sale) return null
   const { offer, listing } = sale
   const live = listing && (listing.status === 'OPEN' || listing.status === 'ACCEPTED')
@@ -358,7 +358,8 @@ export function OfferPanel({
           reloadAddress()
         }}
       />
-      {addressError && <p className="error" role="alert">Couldn't load your shipping address: {addressError}</p>}
+      <LoadError what="We couldn't check whether this card can get an offer" message={statusError} onRetry={reloadStatus} />
+      <LoadError what="We couldn't load your shipping address" message={addressError} onRetry={reloadAddress} />
       {actionError && <p className="error" role="alert">{actionError}</p>}
     </section>
   )

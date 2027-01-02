@@ -320,12 +320,15 @@ async function reach(request: () => Promise<Response>, message: string): Promise
   }
 }
 
+/** Storage turned an upload away: an expired slot, a stalled upload, a hiccup. Never about the photo, so sending it again can work. */
+export class StorageError extends ApiError {}
+
 /** PUTs a file straight to storage using a presigned upload slot. */
 export async function uploadToStorage(slot: UploadSlot, file: Blob): Promise<void> {
   const response = await reach(() => fetch(slot.url, { method: slot.method, headers: slot.headers, body: file }), UPLOAD_FAILED)
   if (!response.ok) {
     // An expired slot (403) or a storage hiccup: asking again gets a fresh slot.
-    throw new ApiError(response.status, `The photo didn't upload (storage answered ${response.status}). Please try again.`)
+    throw new StorageError(response.status, `The photo didn't upload (storage answered ${response.status}). Please try again.`)
   }
 }
 

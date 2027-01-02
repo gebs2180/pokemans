@@ -19,14 +19,14 @@ import {
 import { safeHref } from '../safeHref'
 import { useLoad, usePollBackoff } from '../useLoad'
 import { useOrg } from '../useOrg'
-import { Chip, Loading, PageError, RefreshError, StageChip } from '../ui'
+import { Chip, LoadError, Loading, PageError, RefreshError, StageChip } from '../ui'
 import { IdentifyPanel } from './IdentifyPanel'
 import { OfferPanel } from './OfferPanel'
 import { ProvenancePanel } from './ProvenancePanel'
 import { MarkedSurfacePanel } from './DefectMarks'
 import { message } from '../format'
 import { PhotoPair } from './PhotoPair'
-import { pairOf, STEP_WORDS, uploadPhoto, type UploadStep } from './photoUpload'
+import { failedOnNewCard, failedUpload, pairOf, STEP_WORDS, uploadPhoto, type FailedUpload, type Shot, type UploadStep } from './photoUpload'
 
 /** What each side should show, so a back in the Front slot is caught before it's sent. */
 const SIDE_HINT: Record<Side, string> = {
@@ -61,8 +61,11 @@ export function CardPage() {
   const focusBack = useRef((location.state as { focusBack?: boolean } | null)?.focusBack === true)
   const backTake = useRef<HTMLInputElement>(null)
   // Shown in the side's own panel: on a phone the top of the page is off-screen.
-  const [uploadError, setUploadError] = useState<{ side: Side; message: string } | null>(null)
-  const { data: org } = useOrg(orgId)
+  const [uploadError, setUploadError] = useState<FailedUpload | null>(() => failedOnNewCard.get(cardId) ?? null)
+  useEffect(() => {
+    failedOnNewCard.delete(cardId)
+  }, [cardId])
+  const { data: org, error: orgError, reload: reloadOrg } = useOrg(orgId)
   const seller = org != null && (org.type === 'COLLECTOR' || org.type === 'CONTRIBUTOR')
   const contributor = org?.type === 'CONTRIBUTOR'
   // Bumped after each upload, so the card's status (and offer panel) catch up with the photos.
@@ -88,28 +91,30 @@ export function CardPage() {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (both) setPair(both)
-    else if (file) void capture([[side, file]])
+    else if (file) void capture([{ side, file }])
   }
 
-  async function capture(shots: [Side, File][]) {
+  async function capture(chosen: Shot[]) {
+    // Photos still to send from a failed try go along, unless this one replaces them.
+    const shots = [...chosen, ...(uploadError?.left ?? []).filter((kept) => !chosen.some((c) => c.side === kept.side))]
     setPair(null)
     setUploadError(null)
-    for (const [side, file] of shots) {
-      setBusy(side)
+    for (const [i, shot] of shots.entries()) {
+      setBusy(shot.side)
       try {
-        await uploadPhoto(api, orgId, cardId, side, file, setStep)
+        await uploadPhoto(api, orgId, cardId, shot, setStep)
       } catch (err) {
-        setUploadError({ side, message: message(err) })
+        setUploadError(failedUpload(err, shots.slice(i)))
         break
       }
     }
-    if (shots.length === 1 && shots[0][0] === 'FRONT') focusBack.current = true
+    if (shots.length === 1 && shots[0].side === 'FRONT') focusBack.current = true
     setBusy(null)
     reload()
     setPhotoVersion((v) => v + 1)
   }
 
-  if (error) return <PageError message={error} />
+  if (error) return <PageError message={error} onRetry={reload} />
   if (!card) return <Loading />
 
   const sides: Side[] = card.lot ? ['FRONT', 'DETAIL'] : ['FRONT', 'BACK', 'DETAIL']
@@ -139,6 +144,7 @@ export function CardPage() {
       </p>
       <h1>{card.label}</h1>
       <RefreshError message={refreshError} onRetry={reload} />
+      <LoadError what="We couldn't load this card's offer" message={orgError} onRetry={reloadOrg} />
       {starting && (
         <p className="alert alert-info" role="status">
           {card.missingSides.includes('FRONT')
@@ -227,7 +233,16 @@ export function CardPage() {
             </div>
             {/* A new upload replaces the last verdict: don't leave the old "retake" up while it's checked. */}
             {retake && busy !== side && <RetakeResult side={side} photo={retake} keeping={current !== null} />}
-            {uploadError?.side === side && <p className="error" role="alert">{uploadError.message}</p>}
+            {uploadError?.side === side && (
+              <div className="alert alert-danger" role="alert">
+                <p>{uploadError.message}</p>
+                {uploadError.left.length > 0 && !card.photosFrozen && (
+                  <button type="button" className="link" onClick={() => void capture(uploadError.left)}>
+                    {uploadError.left[0].side === side ? 'Send the same photo again' : `Send the ${SIDE_LABEL[uploadError.left[0].side].toLowerCase()} photo`}
+                  </button>
+                )}
+              </div>
+            )}
             {!card.photosFrozen &&
               (busy === side ? (
                 <Loading>{STEP_WORDS[step]}</Loading>
@@ -236,8 +251,8 @@ export function CardPage() {
                   files={pair}
                   onUse={(f, b) =>
                     void capture([
-                      ['FRONT', f],
-                      ['BACK', b],
+                      { side: 'FRONT', file: f },
+                      { side: 'BACK', file: b },
                     ])
                   }
                   onCancel={() => setPair(null)}
@@ -315,7 +330,7 @@ function StatusLine({
   onSettled?: () => void
 }) {
   const api = useApi()
-  const { data, refreshError, reload, poll } = useLoad(() => api<CardStatus>('GET', apiPath`/api/orgs/${orgId}/cards/${cardId}/status`), [api, orgId, cardId], { keepFresh: true })
+  const { data, error, refreshError, reload, poll } = useLoad(() => api<CardStatus>('GET', apiPath`/api/orgs/${orgId}/cards/${cardId}/status`), [api, orgId, cardId], { keepFresh: true })
   const working = data != null && WORKING_ON_IT.has(data.stage)
   const gaveUp = usePollBackoff(working, poll)
   // Once polling has seen the card move on from a working stage, the offer panel loads its status again.
@@ -329,7 +344,7 @@ function StatusLine({
       onSettled?.()
     }
   }, [data, onSettled])
-  if (!data) return null
+  if (!data) return <LoadError what="We couldn't check where this card is" message={error} onRetry={reload} />
   const deadline = deadlineText(data)
   return (
     <div className="status-line">
@@ -436,6 +451,7 @@ function ArchiveCard({ orgId, cardId }: { orgId: string; cardId: string }) {
   const api = useApi()
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<string | null>(null)
   async function archive() {
     setBusy(true)
@@ -457,9 +473,23 @@ function ArchiveCard({ orgId, cardId }: { orgId: string; cardId: string }) {
           {error}
         </p>
       )}
-      <button type="button" className="secondary" onClick={archive} disabled={busy} aria-busy={busy}>
-        Remove card
-      </button>
+      {confirming ? (
+        <div className="confirm">
+          <p>Remove this card? You can't put it back yourself. We keep its photos.</p>
+          <div className="actions">
+            <button type="button" className="danger" onClick={archive} disabled={busy} aria-busy={busy}>
+              Confirm: remove card
+            </button>
+            <button type="button" className="secondary" onClick={() => setConfirming(false)} disabled={busy}>
+              Keep it
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className="secondary" onClick={() => setConfirming(true)}>
+          Remove card
+        </button>
+      )}
     </details>
   )
 }

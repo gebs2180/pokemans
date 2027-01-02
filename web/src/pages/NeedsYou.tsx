@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { apiPath, shortDate, SIDE_LABEL, useApi, type Membership, type NeedsYouItem } from '../api'
-import { Chip, type Tone } from '../ui'
+import { Chip, LoadError, type Tone } from '../ui'
 import { useLoad } from '../useLoad'
 
 /** The chip and the line under it: what's waiting, and by when. */
@@ -44,7 +44,7 @@ function describe(item: NeedsYouItem): { chip: string; tone: Tone; detail: strin
  */
 export function NeedsYou({ orgs }: { orgs: Membership[] }) {
   const api = useApi()
-  const { data, error } = useLoad(async () => {
+  const { data, error, reload } = useLoad(async () => {
     const lists = await Promise.all(
       orgs.map(async (org) => {
         const items = await api<NeedsYouItem[]>('GET', apiPath`/api/orgs/${org.orgId}/needs-you`)
@@ -55,7 +55,7 @@ export function NeedsYou({ orgs }: { orgs: Membership[] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, orgs.map((o) => o.orgId).join()], { keepFresh: true })
 
-  if (error) return <p className="error" role="alert">We couldn't load what needs you: {error}</p>
+  if (error) return <LoadError what="We couldn't load what needs you" message={error} onRetry={reload} />
   if (!data || data.length === 0) return null
   const waiting = data.filter((item) => item.need !== 'CHECKING')
   const checking = data.length - waiting.length
