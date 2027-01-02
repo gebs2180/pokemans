@@ -334,8 +334,12 @@ test('a raw card goes from photos to an offer, a sale, its arrival and its payme
   await expect(deal.getByRole('button', { name: "I've paid" })).toHaveCount(0)
   await expectNoSideScroll(buyer)
 
-  // Only the seller's word closes it.
-  await collector.reload()
+  // Only the seller's word closes it. Until then neither Home nor the card says Paid.
+  await collector.goto('/')
+  await expect(collector.getByText('Buyer says they paid', { exact: true })).toBeVisible()
+  await expect(collector.getByText('Paid', { exact: true })).toHaveCount(0)
+  await collector.goto(cardUrl)
+  await expect(collector.getByText('Buyer says they paid', { exact: true }).first()).toBeVisible()
   await expect(collector.getByText(/Did you get it\?/)).toBeVisible()
   await collector.getByRole('button', { name: 'I got paid', exact: true }).click()
   await collector.getByRole('button', { name: 'Confirm: I got paid' }).click()
@@ -346,6 +350,7 @@ test('a raw card goes from photos to an offer, a sale, its arrival and its payme
   await collector.goto('/')
   const sold = collector.getByRole('listitem').filter({ hasText: /Paid on/ })
   expect(dollars(await sold.innerText())).toBe(price)
+  await expect(sold.getByText('Paid', { exact: true })).toBeVisible()
   await collector.goto(cardUrl)
 
   await buyer.reload()

@@ -39,7 +39,7 @@ const offer = (over: Partial<Offer> = {}): Offer => ({
 
 const address: ShipAddress = { name: 'Sam', company: null, street1: '1 Main St', street2: null, city: 'Springfield', state: 'IL', zip: '62701', country: 'US', phone: null, paymentMethod: 'VENMO', paymentHandle: '@sam-cards' }
 
-const ready: CardStatus = { cardId: 'card1', stage: 'READY', identity: 'Umbreon VMAX · Evolving Skies 215 · EN', nextStep: 'Ready for an instant offer.', canOffer: true, condition: null, deadline: null, offer: null, sale: null }
+const ready: CardStatus = { cardId: 'card1', stage: 'READY', identity: 'Umbreon VMAX · Evolving Skies 215 · EN', nextStep: 'Ready for an instant offer.', canOffer: true, condition: null, deadline: null, offer: null, sale: null, payment: null }
 
 /** Answers GETs by path (sale answers in turn), records POSTs and answers them with {@code postAnswer}. */
 function stubApi(
@@ -173,6 +173,7 @@ describe('OfferPanel', () => {
       deadline: null,
       offer: null,
       sale: null,
+      payment: null,
     }
     stubApi([{ offer: null, listing: null }], address, undefined, identifying)
     render(<OfferPanel orgId="org1" cardId="card1" />)
@@ -534,6 +535,21 @@ describe('OfferPanel after the sale', () => {
     expect(await screen.findByText(/You told us about this on .*: "nothing yet"\. Zach will be in touch\./)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: "I haven't been paid" })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'I got paid' })).toBeInTheDocument()
+  })
+
+  it('lets a seller who reported no payment before the buyer said they paid answer either way', async () => {
+    const paid = { ...arrived, stage: 'PAID' as const, paidAt: '2026-10-26T10:00:00Z', pricePaid: 419.98 }
+    stubApi([sold({ ...paid, disputedAt: '2026-10-25T10:00:00Z' })], address)
+    const { unmount } = render(<OfferPanel orgId="org1" cardId="card1" />)
+    expect(await screen.findByText(/Still haven't been paid\?/)).toContainElement(screen.getByRole('link', { name: /@/ }))
+    expect(screen.getByRole('button', { name: 'I got paid' })).toBeInTheDocument()
+    unmount()
+
+    // Reported since: it's with us, so there's nothing to chase.
+    stubApi([sold({ ...paid, disputedAt: '2026-10-27T10:00:00Z' })], address)
+    render(<OfferPanel orgId="org1" cardId="card1" />)
+    await screen.findByRole('button', { name: 'I got paid' })
+    expect(screen.queryByText(/Still haven't been paid\?/)).not.toBeInTheDocument()
   })
 
   it('asks whether the buyer\'s payment came, then has nothing more to do', async () => {

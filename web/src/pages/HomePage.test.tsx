@@ -147,7 +147,6 @@ describe('Home', () => {
     ['sold, not shipped', 'SOLD', 'LABEL_READY'],
     ['shipped', 'SHIPPED', 'CHECKING'],
     ['arrived, payment due', 'ARRIVED', 'PAYMENT_DUE'],
-    ['the buyer says paid, the seller has not, or the amounts differ', 'PAID', 'PAYMENT_CHECK'],
     ['coming back', 'RETURNED', 'CARD_RETURNING'],
     ['the one a card sold at before it came back', 'READY', 'GET_OFFER'],
   ])('shows no price for an offer that no longer stands: %s', async (_, stage, need) => {
@@ -184,6 +183,24 @@ describe('Home', () => {
     await waitFor(async () => expect(await tile('Mew')).toHaveTextContent(/\$64\.20Posted until Jan 14/))
     expect(await tile('Eevee')).toHaveTextContent(/Paid\$38\.75Paid on Dec 28/)
     expect(await tile('Lapras')).not.toHaveTextContent('$')
+  })
+
+  it.each([
+    ['BUYER_SAYS_PAID', 'Buyer says they paid', 'chip-warning'],
+    ['WITH_US', 'With us', 'chip-neutral'],
+    // Confirmed, but at an amount in question: the server sends no price.
+    ['CONFIRMED', 'You confirmed payment', 'chip-neutral'],
+  ])('never says Paid, or a price, before the money is settled: %s', async (payment, words, tone) => {
+    const card = { id: 'a', label: 'Mew', named: true, lot: false, quantity: 1, captureComplete: true, missingSides: [], photos: [], frontUrl: null, photosFrozen: null }
+    stub({
+      ...seller(),
+      '/collections/c1': { ...binder, cards: [card] },
+      '/collections/c1/status': [{ cardId: 'a', stage: 'PAID', identity: null, nextStep: '', canOffer: false, condition: null, deadline: null, offer: null, sale: null, payment }],
+    })
+    page('/')
+    expect(await screen.findByText(words)).toHaveClass(tone)
+    expect(screen.queryByText('Paid')).not.toBeInTheDocument()
+    expect(document.querySelector('.chip-success, .tile-price')).toBeNull()
   })
 
   it.each([null, 'javascript:alert(1)'])('is a plain list when the first has no photo to show (%s)', async (frontUrl) => {

@@ -179,7 +179,7 @@ export function ContainerView({
                 {!card.captureComplete ? (
                   <Chip tone="warning">Needs {card.missingSides.map((s) => s.toLowerCase()).join(' and ')}</Chip>
                 ) : status ? (
-                  <StageChip stage={status.stage} />
+                  <StageChip status={status} />
                 ) : (
                   <Chip tone="success">Photos OK</Chip>
                 )}

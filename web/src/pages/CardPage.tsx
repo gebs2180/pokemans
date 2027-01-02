@@ -411,7 +411,7 @@ function StatusLine({
       <RefreshError message={refreshError} onRetry={reload} />
       {data.identity && <IdentityExtras identity={data.identity} heading={heading} />}
       <p className="status-now">
-        <StageChip stage={data.stage} />
+        <StageChip status={data} />
         {deadline && <strong>{deadline}</strong>}
       </p>
       {working && !gaveUp && (

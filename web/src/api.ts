@@ -183,7 +183,12 @@ export type CardStatus = {
   offer: LiveOffer | null
   /** What it's posted or was paid at. Null in every step between, and whenever the amount paid is in question: then no price is shown. */
   sale: SalePrice | null
+  /** How far the payment has got, at stage PAID; else null. That stage starts on the buyer's word alone. */
+  payment: PaymentState | null
 }
+
+/** WITH_US: the seller told us they weren't paid. CONFIRMED: the seller said they were, though the amount can still be in question. */
+export type PaymentState = 'BUYER_SAYS_PAID' | 'WITH_US' | 'CONFIRMED'
 
 /** Exactly one date is set: while it's posted, until when; once the seller confirmed they were paid, when. */
 export type SalePrice = { price: number; forSaleUntil: string | null; paidOn: string | null }

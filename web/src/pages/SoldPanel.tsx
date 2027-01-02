@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { apiPath, money, PAYMENT_METHOD, RETURN_REASON, type Listing, type ShipAddress } from '../api'
+import { CONTACT } from '../contact'
 import { safeHref } from '../safeHref'
 import { shortDate } from '../format'
 import { Field } from '../ui'
@@ -220,6 +221,12 @@ export function SoldPanel({
             </>
           ))}
         {(stage === 'SHIPPED' || stage === 'ARRIVED' || stage === 'PAID') && paymentAnswer}
+        {/* Their one report was before the buyer said they paid, so "no" can't be recorded again: this is how they say it. */}
+        {stage === 'PAID' && !progress!.confirmedAt && progress!.disputedAt && new Date(progress!.disputedAt) <= new Date(progress!.paidAt!) && (
+          <p className="small">
+            Still haven't been paid? Write to <a href={`mailto:${CONTACT}`}>{CONTACT}</a>.
+          </p>
+        )}
         {(stage === 'RETURNED' || stage === 'BACK') && listing.outcome?.returnedReason && (
           <>
             <p className="alert-title">Returned: {RETURN_REASON[listing.outcome.returnedReason]}</p>
