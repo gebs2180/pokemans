@@ -46,6 +46,30 @@ describe('AdminLabelsPage', () => {
     expect(posts).toEqual(['/api/admin/deals/l1/label?buyerOrgId=b1'])
   })
 
+  it('still says why when the refused deal has left the list', async () => {
+    const user = userEvent.setup()
+    let asked = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          asked = true
+          return Promise.resolve(respond(409, { detail: 'We cancelled this deal.' }))
+        }
+        return Promise.resolve(respond(200, asked ? [] : [deal]))
+      }),
+    )
+    render(
+      <MemoryRouter>
+        <AdminLabelsPage />
+      </MemoryRouter>,
+    )
+
+    await user.click(await screen.findByRole('button', { name: 'Buy the label again' }))
+    expect(await screen.findByText('No deals are waiting for a label.')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Pikachu VMAX is no longer on this list. Asking for its label said: We cancelled this deal.')
+  })
+
   it('records an arrival by hand for a card that shipped another way', async () => {
     const user = userEvent.setup()
     const posts: { url: string; body: unknown }[] = []

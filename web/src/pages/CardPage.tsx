@@ -51,7 +51,7 @@ export function CardPage() {
   const { orgId = '', cardId = '' } = useParams()
   const api = useApi()
   const navigate = useNavigate()
-  const { data: card, error, refreshError, reload } = useLoad(() => api<CardView>('GET', apiPath`/api/orgs/${orgId}/cards/${cardId}`), [api, orgId, cardId])
+  const { data: card, error, refreshError, reload } = useLoad(() => api<CardView>('GET', apiPath`/api/orgs/${orgId}/cards/${cardId}`), [api, orgId, cardId], { keepFresh: true })
   const location = useLocation()
   const [busy, setBusy] = useState<Side | null>(null)
   const [step, setStep] = useState<UploadStep>('UPLOADING')
@@ -315,9 +315,9 @@ function StatusLine({
   onSettled?: () => void
 }) {
   const api = useApi()
-  const { data, refreshError, reload } = useLoad(() => api<CardStatus>('GET', apiPath`/api/orgs/${orgId}/cards/${cardId}/status`), [api, orgId, cardId])
+  const { data, refreshError, reload, poll } = useLoad(() => api<CardStatus>('GET', apiPath`/api/orgs/${orgId}/cards/${cardId}/status`), [api, orgId, cardId], { keepFresh: true })
   const working = data != null && WORKING_ON_IT.has(data.stage)
-  const gaveUp = usePollBackoff(working, reload)
+  const gaveUp = usePollBackoff(working, poll)
   // Once polling has seen the card move on from a working stage, the offer panel loads its status again.
   const wasWorking = useRef(false)
   useEffect(() => {
@@ -479,12 +479,13 @@ function CurrentPhoto({ side, photo }: { side: Side; photo: PhotoView }) {
 
 /** A photo that didn't pass, so the seller can see what the reasons are about. Some can't be shown, e.g. a file that isn't an image. */
 function RejectedPhoto({ side, photo }: { side: Side; photo: PhotoView }) {
-  const [broken, setBroken] = useState(false)
+  // The link that failed, not just that one did: a refresh brings a new one.
+  const [broken, setBroken] = useState<string | null>(null)
   const href = safeHref(photo.url)
-  if (!href || broken) return <div className="shot-empty">Can't show this photo</div>
+  if (!href || broken === href) return <div className="shot-empty">Can't show this photo</div>
   return (
     <div className="current-photo">
-      <img src={href} alt={`${SIDE_LABEL[side]} photo that didn't pass`} className="thumb rejected" onError={() => setBroken(true)} />
+      <img src={href} alt={`${SIDE_LABEL[side]} photo that didn't pass`} className="thumb rejected" onError={() => setBroken(href)} />
     </div>
   )
 }

@@ -12,21 +12,25 @@ import { message } from '../format'
  */
 export function AdminLabelsPage() {
   const api = useApi()
-  const { data, error, refreshError, reload } = useLoad(() => api<AwaitingLabel[]>('GET', '/api/admin/deals/awaiting-label'), [api])
-  const [busy, setBusy] = useState<string | null>(null)
-  const [failed, setFailed] = useState<{ listingId: string; message: string } | null>(null)
   const [byHand, setByHand] = useState<string | null>(null)
+  const { data, error, refreshError, reload } = useLoad(() => api<AwaitingLabel[]>('GET', '/api/admin/deals/awaiting-label'), [api], {
+    // Not under an open form: the deal could leave the list, and the note being typed with it.
+    keepFresh: byHand === null,
+  })
+  const [busy, setBusy] = useState<string | null>(null)
+  const [failed, setFailed] = useState<{ listingId: string; cardName: string; message: string } | null>(null)
 
   async function buyLabel(deal: AwaitingLabel) {
     setFailed(null)
     setBusy(deal.listingId)
     try {
       await api('POST', apiPath`/api/admin/deals/${deal.listingId}/label?buyerOrgId=${deal.buyerOrgId}`)
-      reload()
     } catch (e) {
-      setFailed({ listingId: deal.listingId, message: message(e) })
+      setFailed({ listingId: deal.listingId, cardName: deal.card.name, message: message(e) })
     } finally {
       setBusy(null)
+      // After a failure too: no answer may still mean the label was bought.
+      reload()
     }
   }
 
@@ -42,6 +46,11 @@ export function AdminLabelsPage() {
         Cards a buyer took whose prepaid label didn't go through. The seller is told not to ship until the label shows on their card's
         page.
       </p>
+      {failed && data && !data.some((deal) => deal.listingId === failed.listingId) && (
+        <p className="error" role="alert">
+          {failed.cardName} is no longer on this list. Asking for its label said: {failed.message}
+        </p>
+      )}
       {!data && <Loading />}
       {data?.length === 0 && <p className="muted">No deals are waiting for a label.</p>}
       {data?.map((deal) => (
@@ -70,7 +79,9 @@ export function AdminLabelsPage() {
             <ArrivalForm
               path={apiPath`/api/admin/deals/${deal.listingId}?buyerOrgId=${deal.buyerOrgId}`}
               noteRequired
-              onSaved={() => {
+              onSaved={(recorded) => {
+                // A refusal stays on the form: a reload could take the deal off this list, and the reason with it.
+                if (!recorded) return
                 setByHand(null)
                 reload()
               }}

@@ -96,19 +96,19 @@ describe('AssessmentPanel with no grading provider', () => {
 
 describe('Predictions', () => {
   it('says to enter the distribution by hand when only centering is enabled, and can still ask again', () => {
-    render(<Predictions data={{ ...card, enabledProviders: ['RAWMARK_CENTERING'] }} base="/b" onChange={() => {}} />)
+    render(<Predictions data={{ ...card, enabledProviders: ['RAWMARK_CENTERING'] }} base="/b" onChange={() => {}} onPoll={() => {}} />)
     expect(screen.getByText(/It only measures centering, so enter the distribution by hand below/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Ask again' })).toBeInTheDocument()
   })
 
   it('says the same with no provider, with nothing to ask', () => {
-    render(<Predictions data={card} base="/b" onChange={() => {}} />)
+    render(<Predictions data={card} base="/b" onChange={() => {}} onPoll={() => {}} />)
     expect(screen.getByText(/No provider is enabled. Enter the distribution by hand below/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Ask again' })).not.toBeInTheDocument()
   })
 
   it("doesn't tell the reviewer to work by hand while a grading provider is enabled", () => {
-    render(<Predictions data={{ ...card, enabledProviders: ['RAWMARK_CENTERING', 'XIMILAR'] }} base="/b" onChange={() => {}} />)
+    render(<Predictions data={{ ...card, enabledProviders: ['RAWMARK_CENTERING', 'XIMILAR'] }} base="/b" onChange={() => {}} onPoll={() => {}} />)
     expect(screen.queryByText(/by hand/)).not.toBeInTheDocument()
   })
 
@@ -123,6 +123,7 @@ describe('Predictions', () => {
         data={{ ...card, predictions: [prediction({ backGrades: { final: 2, centering: 9, corners: 3, edges: 2.5, surface: 2 }, damaged: { name: 'Crease', prob: 0.91 } })] }}
         base="/b"
         onChange={() => {}}
+        onPoll={() => {}}
       />,
     )
     const back = screen.getByText('XIMILAR · back').closest('tr')!
@@ -136,6 +137,7 @@ describe('Predictions', () => {
         data={{ ...card, predictions: [prediction({ frontCentering: { leftRight: '42/58', topBottom: '54/46' } })] }}
         base="/b"
         onChange={() => {}}
+        onPoll={() => {}}
       />,
     )
     expect(screen.queryByText(/42\/58/)).not.toBeInTheDocument()
@@ -151,14 +153,14 @@ describe('Predictions', () => {
       }),
       provider: 'RAWMARK_CENTERING', overallGrade: null, centering: 10, corners: null, edges: null, surface: null,
     }
-    render(<Predictions data={{ ...card, predictions: [ours] }} base="/b" onChange={() => {}} />)
+    render(<Predictions data={{ ...card, predictions: [ours] }} base="/b" onChange={() => {}} onPoll={() => {}} />)
     expect(screen.getByText(/Centering: front L\/R 49.1\/50.9, T\/B 48.4\/51.6/)).toHaveTextContent(
       'back not measured (no clear inner edge of the left border) — the front alone allows PSA 10 at best',
     )
   })
 
   it('shows an OK damage check without a warning, and no back row when there are no back grades', () => {
-    render(<Predictions data={{ ...card, predictions: [prediction({ damaged: { name: 'OK', prob: 0.88 } })] }} base="/b" onChange={() => {}} />)
+    render(<Predictions data={{ ...card, predictions: [prediction({ damaged: { name: 'OK', prob: 0.88 } })] }} base="/b" onChange={() => {}} onPoll={() => {}} />)
     expect(screen.queryByText('XIMILAR · back')).not.toBeInTheDocument()
     expect(screen.getByText(/Damage check: OK/)).not.toHaveTextContent('caps')
   })

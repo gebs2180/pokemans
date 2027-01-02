@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
@@ -423,6 +423,53 @@ describe('OfferPanel after the sale', () => {
     await waitFor(() => expect(posts).toEqual([{ url: '/api/orgs/org1/listings/l1/dispute', body: { note: 'it came from a sealed pack' } }]))
   })
 
+  it("keeps the seller's note when sending it fails, so trying again is one tap", async () => {
+    const user = userEvent.setup()
+    let down = true
+    const posts = stubApi([sold(arrived)], address, () => (down ? respond(503, { detail: 'Try again in a minute.' }) : new Response(null, { status: 200 })))
+    render(<OfferPanel orgId="org1" cardId="card1" />)
+
+    await user.click(await screen.findByRole('button', { name: "I haven't been paid" }))
+    await user.type(screen.getByLabelText('Anything we should know (optional)'), 'no reply to my emails')
+    await user.click(screen.getByRole('button', { name: "Confirm: I haven't been paid" }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Try again in a minute.')
+    expect(screen.getByLabelText('Anything we should know (optional)')).toHaveValue('no reply to my emails')
+
+    down = false
+    await user.click(screen.getByRole('button', { name: "Confirm: I haven't been paid" }))
+    await waitFor(() => expect(screen.queryByLabelText('Anything we should know (optional)')).not.toBeInTheDocument())
+    expect(posts).toHaveLength(2)
+    expect(posts[1]).toEqual(posts[0])
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it("never sends one step's note as another's", async () => {
+    const user = userEvent.setup()
+    stubApi([sold({ stage: 'SHIPPED', shippedAt: '2026-10-21T10:00:00Z' }), sold({ stage: 'RETURNED' }, { outcome: returned })], address, () => respond(409, { detail: 'This deal has moved on.' }))
+    render(<OfferPanel orgId="org1" cardId="card1" />)
+
+    await user.click(await screen.findByRole('button', { name: "I haven't been paid" }))
+    await user.type(screen.getByLabelText('Anything we should know (optional)'), 'no reply to my emails')
+    await user.click(screen.getByRole('button', { name: "Confirm: I haven't been paid" }))
+    await user.click(await screen.findByRole('button', { name: 'I disagree' }))
+    expect(screen.getByLabelText('Why you disagree')).toHaveValue('')
+    expect(screen.getByRole('button', { name: 'Send it to Zach' })).toBeDisabled()
+  })
+
+  it('closes the form when the answer was lost but the sale shows it was recorded', async () => {
+    const user = userEvent.setup()
+    stubApi([sold(arrived), sold({ ...arrived, disputedAt: '2026-10-25T10:00:00Z', disputeNote: 'nothing yet' })], address, () => {
+      throw new TypeError('Failed to fetch')
+    })
+    render(<OfferPanel orgId="org1" cardId="card1" />)
+
+    await user.click(await screen.findByRole('button', { name: "I haven't been paid" }))
+    await user.type(screen.getByLabelText('Anything we should know (optional)'), 'nothing yet')
+    await user.click(screen.getByRole('button', { name: "Confirm: I haven't been paid" }))
+    expect(await screen.findByText(/You told us about this on .*: "nothing yet"/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: "Confirm: I haven't been paid" })).not.toBeInTheDocument()
+  })
+
   it('offers a new offer once the card is back, and never the one it sold at', async () => {
     stubApi([sold({ stage: 'BACK', cardBackAt: '2026-10-28T10:00:00Z' }, { status: 'BACK', outcome: { ...returned, returnedReason: 'DOES_NOT_MATCH_PHOTOS' } })], address)
     render(<OfferPanel orgId="org1" cardId="card1" />)
@@ -502,6 +549,46 @@ describe('MarketPage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Another buyer took this card first.')
     expect(fetch.mock.calls.some(([url]) => url === '/api/orgs/b1/market/l1/accept')).toBe(true)
+  })
+
+  /** Someone comes back to the page after {@code minutes}, which refreshes it. */
+  async function comeBackAfter(minutes: number) {
+    const now = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(now + minutes * 60_000)
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+    vi.mocked(Date.now).mockRestore()
+  }
+
+  it('says when the card being confirmed has sold meanwhile', async () => {
+    const user = userEvent.setup()
+    const items = [item]
+    stubMarket(items, () => respond(500))
+    renderMarket()
+
+    await user.click(await screen.findByRole('button', { name: 'Buy' }))
+    items.length = 0
+    await comeBackAfter(11)
+    const news = await screen.findByText("Umbreon VMAX is no longer for sale. You didn't buy it.")
+    expect(news).toHaveFocus()
+    expect(screen.queryByRole('button', { name: /^Confirm: buy/ })).not.toBeInTheDocument()
+  })
+
+  it("leaves focus alone when a card refused earlier leaves the list in a later refresh", async () => {
+    const user = userEvent.setup()
+    const other = { ...item, listingId: 'l2', card: { ...item.card, name: 'Mew' } }
+    const items = [item, other]
+    stubMarket(items, () => respond(409, { detail: 'The buyer limit is reached.' }))
+    renderMarket()
+
+    await user.click((await screen.findAllByRole('button', { name: 'Buy' }))[0])
+    await user.click(screen.getByRole('button', { name: 'Confirm: buy for $419.98' }))
+    expect(await screen.findByText('The buyer limit is reached.')).toBeInTheDocument()
+    const buy = screen.getAllByRole('button', { name: 'Buy' })[1]
+    buy.focus()
+    items.shift()
+    await comeBackAfter(11)
+    expect(await screen.findByText(/You didn't buy Umbreon VMAX/)).not.toHaveFocus()
+    expect(buy).toHaveFocus()
   })
 
   /** The card is listed until someone tries to buy it, then it's gone. */
@@ -903,6 +990,31 @@ describe('ArrivalForm', () => {
     await waitFor(() => expect(posts[0]).toEqual({ url: '/api/orgs/b1/deals/l1/returned', body: { reason: 'NOT_GENUINE', note: 'wrong font on the back' } }))
   })
 
+  it('keeps the answer when recording it fails, and looks again in case it went through', async () => {
+    const user = userEvent.setup()
+    let down = true
+    const posts = stubApi([], null, () => (down ? respond(503, { detail: 'Try again in a minute.' }) : respond(201, [])))
+    const onSaved = vi.fn()
+    render(<OpenArrivalForm onSaved={onSaved} />)
+
+    await openArrival(user)
+    await user.click(screen.getByLabelText('Sending it back'))
+    await user.selectOptions(screen.getByLabelText('Return reason'), 'DOES_NOT_MATCH_PHOTOS')
+    await user.type(screen.getByLabelText('Note'), 'a crease the photos hide')
+    await user.click(screen.getByRole('button', { name: 'Record' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm: record it' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Try again in a minute.')
+    expect(onSaved.mock.calls).toEqual([[false]])
+    expect(screen.getByLabelText('Return reason')).toHaveValue('DOES_NOT_MATCH_PHOTOS')
+    expect(screen.getByLabelText('Note')).toHaveValue('a crease the photos hide')
+
+    down = false
+    await user.click(screen.getByRole('button', { name: 'Confirm: record it' }))
+    await waitFor(() => expect(posts).toHaveLength(2))
+    expect(posts[1]).toEqual(posts[0])
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('lets the admin record for the buyer, saying how it shipped', async () => {
     const user = userEvent.setup()
     const posts = stubApi([], null, () => respond(201, []))
@@ -932,6 +1044,27 @@ describe('PaidForm', () => {
 
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
     expect(posts[0]).toEqual({ url: '/api/orgs/b1/deals/l1/paid', body: { pricePaid: 419.98, note: null } })
+  })
+
+  it('keeps the amount and note when recording the payment fails, and looks again in case it went through', async () => {
+    const user = userEvent.setup()
+    let down = true
+    const posts = stubApi([], null, () => (down ? respond(503, { detail: 'Try again in a minute.' }) : respond(201, [])))
+    const onSaved = vi.fn()
+    render(<PaidForm path="/api/orgs/b1/deals/l1" price={419.98} onSaved={onSaved} />)
+
+    await user.type(screen.getByLabelText('Note'), 'sent by Venmo')
+    await user.click(screen.getByRole('button', { name: "I've paid" }))
+    await user.click(screen.getByRole('button', { name: 'Confirm: record it' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Try again in a minute.')
+    expect(onSaved.mock.calls).toEqual([[false]])
+    expect(screen.getByLabelText('Price paid')).toHaveValue('419.98')
+    expect(screen.getByLabelText('Note')).toHaveValue('sent by Venmo')
+
+    down = false
+    await user.click(screen.getByRole('button', { name: 'Confirm: record it' }))
+    await waitFor(() => expect(posts).toHaveLength(2))
+    expect(posts[1]).toEqual({ url: '/api/orgs/b1/deals/l1/paid', body: { pricePaid: 419.98, note: 'sent by Venmo' } })
   })
 
   it('needs a reason when the amount paid differs from the offer', async () => {
@@ -997,6 +1130,31 @@ describe('DealsPage', () => {
     expect(await screen.findByRole('img', { name: 'Front photo' })).toBeInTheDocument()
     expect(screen.getByText(/Once the seller has shipped it/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Record' })).not.toBeInTheDocument()
+  })
+
+  it('says by the deal why the label failed again, and asks for it once at a time', async () => {
+    const user = userEvent.setup()
+    let answer!: (r: Response) => void
+    const fetch = vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') return new Promise<Response>((resolve) => (answer = resolve))
+      return Promise.resolve(respond(200, url.endsWith('/deal-outcomes') ? noOutcomes : [deal]))
+    })
+    vi.stubGlobal('fetch', fetch)
+    render(
+      <MemoryRouter initialEntries={['/orgs/b1/deals']}>
+        <Routes>
+          <Route path="/orgs/:orgId/deals" element={<DealsPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    const retry = await screen.findByRole('button', { name: 'Try the label again' })
+    await user.click(retry)
+    expect(retry).toBeDisabled()
+    await act(async () => answer(respond(502, { detail: "The carrier didn't answer." })))
+    expect(await screen.findByRole('alert')).toHaveTextContent("The carrier didn't answer.")
+    expect(screen.getByRole('alert').closest('section')).toContainElement(retry)
+    expect(retry).toBeEnabled()
   })
 
   it('records the arrival once the card is labelled', async () => {

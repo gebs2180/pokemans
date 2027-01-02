@@ -51,6 +51,7 @@ export function CardTitle({ card }: { card: OfferCard }) {
 /**
  * The photos the offer was priced on, one per side, labelled: what "matches its photos" is checked against. Tapping one
  * opens them full screen, as taken (UX review finding 8): buyers commit on these, so they get every pixel the seller sent.
+ * Keyed by place, not link: the links change each time the page refreshes, and an open photo must stay open.
  */
 export function Photos({ photos }: { photos: PhotoLink[] }) {
   const shown = photos.flatMap((p) => {
@@ -63,7 +64,7 @@ export function Photos({ photos }: { photos: PhotoLink[] }) {
     <>
       <div className="photos">
         {shown.map((p, i) => (
-          <button key={p.thumb} type="button" className={`photo ${i === 0 ? 'photo-lead' : 'compact'} photo-button`} onClick={() => setOpen(i)}>
+          <button key={`${p.side}:${i}`} type="button" className={`photo ${i === 0 ? 'photo-lead' : 'compact'} photo-button`} onClick={() => setOpen(i)}>
             <img src={p.thumb} alt={`${SIDE_LABEL[p.side]} photo`} className="thumb" />
             <span className="muted small">{SIDE_LABEL[p.side]}</span>
           </button>
@@ -124,7 +125,7 @@ function PhotoViewer({ photos, start, onClose }: { photos: { side: PhotoLink['si
         }}
       >
         {photos.map((p, i) => (
-          <figure key={p.full} className={actualSize && i === index ? 'viewer-slide actual' : 'viewer-slide'}>
+          <figure key={`${p.side}:${i}`} className={actualSize && i === index ? 'viewer-slide actual' : 'viewer-slide'}>
             <img src={p.full} alt={`${SIDE_LABEL[p.side]} photo, full size`} onClick={() => i === index && setActualSize((a) => !a)} />
           </figure>
         ))}
@@ -239,13 +240,13 @@ export function MarketPage() {
   const policy = usePolicy()
   const { orgId = '' } = useParams()
   const api = useApi()
-  const { data, error, refreshError, reload } = useLoad(() => api<MarketItem[]>('GET', apiPath`/api/orgs/${orgId}/market`), [api, orgId])
+  const { data, error, refreshError, reload } = useLoad(() => api<MarketItem[]>('GET', apiPath`/api/orgs/${orgId}/market`), [api, orgId], { keepFresh: true })
   // Wrapped, so "no address on file" (an empty response) is told apart from "still loading".
   const { data: shipTo, refreshError: addressRefreshError, reload: reloadAddress } = useLoad(
     () => api<ShipAddress | null>('GET', apiPath`/api/orgs/${orgId}/ship-address`).then((address) => ({ address })),
     [api, orgId],
   )
-  const [confirming, setConfirming] = useState<string | null>(null)
+  const [confirming, setConfirming] = useState<MarketItem | null>(null)
   const [postage, setPostage] = useState<{ listingId: string; estimate?: PostageEstimate; error?: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -253,10 +254,16 @@ export function MarketPage() {
   const [failed, setFailed] = useState<Refusal | null>(null)
   // Unless the card has left the list, usually because another buyer was first: then it shows at the top, with focus.
   const gone = failed !== null && data !== null && !data.some((item) => item.listingId === failed.listingId)
+  // The page also refreshes by itself, and the card being confirmed may have sold meanwhile: say so, or it just vanishes.
+  const lost = confirming !== null && !busy && data !== null && !data.some((item) => item.listingId === confirming.listingId) ? confirming : null
   const goneRef = useRef<HTMLParagraphElement>(null)
+  // Focus goes to the news only when it answers what the buyer just did, not when a later refresh drops a card refused earlier.
+  const answering = useRef(false)
   useEffect(() => {
-    if (gone) goneRef.current?.focus()
-  }, [gone])
+    if ((gone && answering.current) || lost) goneRef.current?.focus()
+    answering.current = false
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data])
 
   async function accept({ listingId, card }: MarketItem) {
     setMessage(null)
@@ -280,12 +287,14 @@ export function MarketPage() {
     } finally {
       setBusy(false)
       setConfirming(null)
+      answering.current = true
       reload()
     }
   }
 
-  async function confirm(listingId: string) {
-    setConfirming(listingId)
+  async function confirm(item: MarketItem) {
+    const { listingId } = item
+    setConfirming(item)
     setPostage({ listingId })
     try {
       const estimate = await api<PostageEstimate>('GET', apiPath`/api/orgs/${orgId}/market/${listingId}/postage`)
@@ -336,6 +345,11 @@ export function MarketPage() {
           )}
         </p>
       )}
+      {lost && (
+        <p ref={goneRef} tabIndex={-1} className="alert alert-warning" role="alert">
+          {lost.card.name} is no longer for sale. You didn't buy it.
+        </p>
+      )}
       {message && (
         <p role="status" className={message.startsWith('Bought:') ? 'alert alert-success' : 'alert alert-warning'}>
           {message}
@@ -372,7 +386,7 @@ export function MarketPage() {
               <p className="meta">
                 Posted {new Date(item.listedAt).toLocaleDateString()}, open until {new Date(item.expiresAt).toLocaleDateString()}.
               </p>
-              {confirming === item.listingId ? (
+              {confirming?.listingId === item.listingId ? (
                 <div className="confirm">
                   <p>You buy it at this price, whatever it grades.</p>
                   {quote?.estimate ? (
@@ -396,7 +410,7 @@ export function MarketPage() {
                 </div>
               ) : (
                 <div className="actions">
-                  <button onClick={() => confirm(item.listingId)}>Buy</button>
+                  <button onClick={() => confirm(item)}>Buy</button>
                 </div>
               )}
               {failed?.listingId === item.listingId && (
@@ -423,20 +437,26 @@ export function DealsPage() {
   const policy = usePolicy()
   const { orgId = '' } = useParams()
   const api = useApi()
-  const { data, error, refreshError, reload } = useLoad(() => api<Deal[]>('GET', apiPath`/api/orgs/${orgId}/deals`), [api, orgId])
+  const { data, error, refreshError, reload } = useLoad(() => api<Deal[]>('GET', apiPath`/api/orgs/${orgId}/deals`), [api, orgId], { keepFresh: true })
   const { data: record, refreshError: recordRefreshError, reload: reloadRecord } = useLoad(
     () => api<BuyerOutcomeRecord>('GET', apiPath`/api/orgs/${orgId}/deal-outcomes`),
     [api, orgId],
   )
-  const [labelError, setLabelError] = useState<string | null>(null)
+  // By the deal it's about: on a phone the top of the list is off-screen.
+  const [labelError, setLabelError] = useState<{ listingId: string; message: string } | null>(null)
+  const [retrying, setRetrying] = useState<string | null>(null)
 
   async function retryLabel(listingId: string) {
     setLabelError(null)
+    setRetrying(listingId)
     try {
       await api('POST', apiPath`/api/orgs/${orgId}/deals/${listingId}/label`)
-      reload()
     } catch (e) {
-      setLabelError(errorText(e))
+      setLabelError({ listingId, message: errorText(e) })
+    } finally {
+      setRetrying(null)
+      // After a failure too: no answer may still mean the label was bought.
+      reload()
     }
   }
 
@@ -453,7 +473,6 @@ export function DealsPage() {
         }}
       />
       {record && <OutcomeRecord record={record} />}
-      {labelError && <p className="error" role="alert">{labelError}</p>}
       {!data && <Loading />}
       {data?.length === 0 && (
         <EmptyState title="You haven't bought any cards yet.">
@@ -519,10 +538,11 @@ export function DealsPage() {
             <div className="alert alert-warning">
               <p>No label yet.</p>
               <div className="actions">
-                <button className="secondary" onClick={() => retryLabel(deal.listingId)}>
+                <button className="secondary" onClick={() => retryLabel(deal.listingId)} disabled={retrying !== null} aria-busy={retrying === deal.listingId}>
                   Try the label again
                 </button>
               </div>
+              {labelError?.listingId === deal.listingId && <p className="error" role="alert">{labelError.message}</p>}
             </div>
           )}
           {deal.outcome ? (
@@ -615,8 +635,9 @@ function DealOutcome({ deal, path, onSaved }: { deal: Deal; path: string; onSave
  * @param path the deal's API path
  * @param price the firm price: paying anything else needs a reason
  * @param confirmed the seller already said they got paid, so recording the price is optional
+ * @param onSaved reloads the deal; recorded is false after a failure, when the form keeps what was typed
  */
-export function PaidForm({ path, price, confirmed = false, onSaved }: { path: string; price: number; confirmed?: boolean; onSaved: () => void }) {
+export function PaidForm({ path, price, confirmed = false, onSaved }: { path: string; price: number; confirmed?: boolean; onSaved: (recorded: boolean) => void }) {
   const api = useApi()
   const [paid, setPaid] = useState(String(price))
   const [note, setNote] = useState('')
@@ -636,9 +657,11 @@ export function PaidForm({ path, price, confirmed = false, onSaved }: { path: st
     setBusy(true)
     try {
       await api('POST', `${path}/paid`, { pricePaid: parseMoney(paid), note: note || null })
-      onSaved()
+      onSaved(true)
     } catch (err) {
       setError(errorText(err))
+      // If the answer was lost on the way, the deal shows it was recorded after all.
+      onSaved(false)
     } finally {
       setBusy(false)
     }
@@ -707,8 +730,9 @@ export function PaidForm({ path, price, confirmed = false, onSaved }: { path: st
  * step of its own, since the buyer has days to pay (the policy's payWithinDays).
  *
  * @param path the deal's API path: the buyer's, or the admin's (which adds ?buyerOrgId and needs a note)
+ * @param onSaved reloads the deal; recorded is false after a failure, when the form keeps what was typed
  */
-export function ArrivalForm({ path, onSaved, noteRequired = false }: { path: string; onSaved: () => void; noteRequired?: boolean }) {
+export function ArrivalForm({ path, onSaved, noteRequired = false }: { path: string; onSaved: (recorded: boolean) => void; noteRequired?: boolean }) {
   const policy = usePolicy()
   const api = useApi()
   // Hidden behind "It arrived", so nothing can be recorded the minute a card is bought. The admin came here to record one.
@@ -742,9 +766,11 @@ export function ArrivalForm({ path, onSaved, noteRequired = false }: { path: str
       } else {
         await api('POST', `${base}/received${suffix}`, { note: note || null })
       }
-      onSaved()
+      onSaved(true)
     } catch (err) {
       setError(errorText(err))
+      // If the answer was lost on the way, the deal shows it was recorded after all.
+      onSaved(false)
     } finally {
       setBusy(false)
     }

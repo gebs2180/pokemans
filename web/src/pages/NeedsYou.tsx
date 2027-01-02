@@ -53,7 +53,7 @@ export function NeedsYou({ orgs }: { orgs: Membership[] }) {
     )
     return lists.flat().sort((a, b) => (a.due ?? '9').localeCompare(b.due ?? '9'))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, orgs.map((o) => o.orgId).join()])
+  }, [api, orgs.map((o) => o.orgId).join()], { keepFresh: true })
 
   if (error) return <p className="error" role="alert">We couldn't load what needs you: {error}</p>
   if (!data || data.length === 0) return null

@@ -53,6 +53,7 @@ export function ContainerView({
         ? api<CardStatus[]>('GET', apiPath`/api/orgs/${orgId}/collections/${containerId}/status`)
         : Promise.resolve([] as CardStatus[]),
     [api, orgId, kind, containerId],
+    { keepFresh: true },
   )
   // Only a lot is described up front; a card is named from its photos on its own page.
   const [label, setLabel] = useState('')

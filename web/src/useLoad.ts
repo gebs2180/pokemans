@@ -1,12 +1,23 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { message } from './format'
+
+/** Photo links last 15 minutes (the backend's downloadUrlTtl): well inside that, with a minute between checks. */
+const STALE_MS = 10 * 60_000
+/** A request this old is taken for dead, e.g. one the phone dropped with its old network, and polling goes past it. */
+const STUCK_MS = 30_000
 
 /**
  * Runs an async loader on mount and whenever its dependencies change; reload() runs it again. A load that fails with
  * nothing to show gives an {@code error}. A reload that fails keeps the data, so the page and anything typed into it stay,
  * and gives a {@code refreshError} instead, until a reload works.
+ *
+ * {@code reload} replaces a load still on its way: call it after a change, whose answer an older load can't have.
+ * {@code poll} leaves it alone: call it on a timer, or answers slower than the timer would never show.
+ *
+ * @param keepFresh also loads again once the data is {@link STALE_MS} old and the page is on screen, as when someone comes
+ *   back to the app. For what moves on by itself (a sale), and for photos, whose links stop working after 15 minutes
  */
-export function useLoad<T>(loader: () => Promise<T>, deps: unknown[]) {
+export function useLoad<T>(loader: () => Promise<T>, deps: unknown[], { keepFresh = false } = {}) {
   const [{ data, failure }, setState] = useState<{ data: T | null; failure: string | null }>({ data: null, failure: null })
   const [version, setVersion] = useState(0)
 
@@ -20,14 +31,25 @@ export function useLoad<T>(loader: () => Promise<T>, deps: unknown[]) {
     setState({ data: null, failure: null })
   }
 
+  // When the load on its way began, and when the last one that worked did; null for none.
+  const pendingSince = useRef<number | null>(null)
+  const freshAt = useRef<number | null>(null)
+
   useEffect(() => {
     let cancelled = false
+    const started = Date.now()
+    pendingSince.current = started
     load()
       .then((value) => {
-        if (!cancelled) setState({ data: value, failure: null })
+        if (cancelled) return
+        pendingSince.current = null
+        freshAt.current = started
+        setState({ data: value, failure: null })
       })
       .catch((e: unknown) => {
-        if (!cancelled) setState((s) => ({ ...s, failure: message(e) }))
+        if (cancelled) return
+        pendingSince.current = null
+        setState((s) => ({ ...s, failure: message(e) }))
       })
     return () => {
       cancelled = true
@@ -39,11 +61,30 @@ export function useLoad<T>(loader: () => Promise<T>, deps: unknown[]) {
     setState((s) => (s.data === null && s.failure !== null ? { ...s, failure: null } : s))
     setVersion((v) => v + 1)
   }, [])
-  return { data, error: data === null ? failure : null, refreshError: data === null ? null : failure, reload }
+
+  const poll = useCallback(() => {
+    if (pendingSince.current === null || Date.now() - pendingSince.current >= STUCK_MS) reload()
+  }, [reload])
+
+  useEffect(() => {
+    if (!keepFresh) return
+    const check = () => {
+      if (document.visibilityState === 'visible' && freshAt.current !== null && Date.now() - freshAt.current >= STALE_MS) poll()
+    }
+    // Coming back to the app, and a page left open on screen.
+    document.addEventListener('visibilitychange', check)
+    const timer = setInterval(check, 60_000)
+    return () => {
+      document.removeEventListener('visibilitychange', check)
+      clearInterval(timer)
+    }
+  }, [keepFresh, poll])
+
+  return { data, error: data === null ? failure : null, refreshError: data === null ? null : failure, reload, poll }
 }
 
 /**
- * Calls {@code reload} while {@code active}, waiting longer each time (from {@code firstMs}, by half again, up to
+ * Calls {@code reload} (a load's {@code poll}) while {@code active}, waiting longer each time (from {@code firstMs}, by half again, up to
  * {@code maxMs}), and gives up after {@code giveUpMs}. Returns true once it has given up, so the page can say so.
  */
 export function usePollBackoff(active: boolean, reload: () => void, firstMs = 3000, maxMs = 15000, giveUpMs = 10 * 60 * 1000) {
@@ -71,7 +112,7 @@ export function usePollBackoff(active: boolean, reload: () => void, firstMs = 30
   return gaveUp
 }
 
-/** Calls {@code reload} every {@code ms} while {@code active}, e.g. while background work is pending. */
+/** Calls {@code reload} (a load's {@code poll}) every {@code ms} while {@code active}, e.g. while background work is pending. */
 export function usePoll(active: boolean, reload: () => void, ms = 2000) {
   useEffect(() => {
     if (!active) return

@@ -19,7 +19,7 @@ function how(address: ShipAddress | null | undefined) {
  * A card a buyer took, from Sold on: each stage says what happened and what the seller does next. Rawmark
  * doesn't handle the money, so all of this only records what the two sides say.
  *
- * @param act runs a seller action, and reloads the sale and the card's status
+ * @param act runs a seller action, and reloads the sale and the card's status; says whether it was recorded
  */
 export function SoldPanel({
   orgId,
@@ -35,23 +35,30 @@ export function SoldPanel({
   price: number | undefined
   address: ShipAddress | null | undefined
   busy: boolean
-  act: (method: string, path: string, body?: unknown) => Promise<void>
+  act: (method: string, path: string, body?: unknown) => Promise<boolean>
   onAddressSaved: () => void
 }) {
   const policy = usePolicy()
   // Each of these is recorded for good and the other side sees it: each asks once more.
   const [confirming, setConfirming] = useState<'shipped' | 'paid' | 'notPaid' | 'back' | 'disagree' | null>(null)
-  const [note, setNote] = useState('')
+  // Each step keeps its own note: a reason for one must never be sent as the other's.
+  const [notes, setNotes] = useState({ notPaid: '', disagree: '' })
   // Read when the seller taps, since the clock has no place in a render.
   const [beforePayBy, setBeforePayBy] = useState(false)
   const progress = listing.progress
   const stage = progress?.stage ?? 'SOLD'
   const label = listing.label
   const labelHref = safeHref(label?.labelUrl)
-  const say = (action: string, body?: unknown) => {
+  // A step that wasn't recorded stays open with its note, so trying again is one tap and nothing is typed twice.
+  const say = async (action: string, body?: unknown) => {
+    if (!(await act('POST', `${apiPath`/api/orgs/${orgId}/listings/${listing.id}`}/${action}`, body))) return
     setConfirming(null)
-    setNote('')
-    return act('POST', `${apiPath`/api/orgs/${orgId}/listings/${listing.id}`}/${action}`, body)
+    setNotes({ notPaid: '', disagree: '' })
+  }
+  // Recorded, whatever the answer said (it can be lost on the way): done with the step.
+  if (progress?.disputedAt && (confirming === 'notPaid' || confirming === 'disagree')) {
+    setConfirming(null)
+    setNotes({ notPaid: '', disagree: '' })
   }
   const amount = price === undefined ? 'the price' : money(price)
   const tracking = label && (
@@ -59,20 +66,20 @@ export function SoldPanel({
       {label.carrier} {label.service}, insured for {money(label.insuredValue)}
     </p>
   )
-  /** @param noteLabel asks for a note too; @param needsNote it can't be left empty */
-  const confirmStep = (question: string, button: string, onConfirm: () => void, noteLabel?: string, needsNote = false) => (
+  /** @param noteFor asks for that step's note too, under noteLabel; @param needsNote it can't be left empty */
+  const confirmStep = (question: string, button: string, onConfirm: () => void, noteFor?: keyof typeof notes, noteLabel?: string, needsNote = false) => (
     <div className="confirm">
       <p>{question}</p>
-      {noteLabel && (
+      {noteFor && (
         <Field label={noteLabel}>
-          {(control) => <input {...control} value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} required={needsNote} />}
+          {(control) => <input {...control} value={notes[noteFor]} onChange={(e) => setNotes({ ...notes, [noteFor]: e.target.value })} maxLength={2000} required={needsNote} />}
         </Field>
       )}
       <div className="actions">
-        <button onClick={onConfirm} disabled={busy || (needsNote && !note.trim())} aria-busy={busy}>
+        <button onClick={onConfirm} disabled={busy || (needsNote && !(noteFor && notes[noteFor].trim()))} aria-busy={busy}>
           {button}
         </button>
-        <button className="secondary" onClick={() => setConfirming(null)}>
+        <button className="secondary" onClick={() => setConfirming(null)} disabled={busy}>
           Cancel
         </button>
       </div>
@@ -88,7 +95,8 @@ export function SoldPanel({
           ? `They have until ${date(progress.payBy)} to pay. Tell us now anyway? We'll follow it up with them.`
           : "Tell us you haven't been paid? We'll follow it up with them. We can't pay you ourselves: Rawmark doesn't handle the money.",
         'Confirm: I haven\'t been paid',
-        () => say('dispute', { note: note || null }),
+        () => say('dispute', { note: notes.notPaid || null }),
+        'notPaid',
         'Anything we should know (optional)',
       )
     ) : (
@@ -223,7 +231,7 @@ export function SoldPanel({
             {confirming === 'back' ? (
               confirmStep('Is the card back in your hands? This ends the sale.', "Confirm: it's back", () => say('card-back'))
             ) : confirming === 'disagree' ? (
-              confirmStep('Tell Zach why you disagree. The buyer won\'t see this.', 'Send it to Zach', () => say('dispute', { note }), 'Why you disagree', true)
+              confirmStep('Tell Zach why you disagree. The buyer won\'t see this.', 'Send it to Zach', () => say('dispute', { note: notes.disagree }), 'disagree', 'Why you disagree', true)
             ) : (
               <div className="actions">
                 <button onClick={() => setConfirming('back')} disabled={busy}>

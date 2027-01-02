@@ -131,7 +131,7 @@ export function OfferPanel({
   const policy = usePolicy()
   const api = useApi()
   const salePath = apiPath`/api/orgs/${orgId}/cards/${cardId}/sale`
-  const { data: sale, error, refreshError, reload } = useLoad(() => api<Sale>('GET', salePath), [api, salePath])
+  const { data: sale, error, refreshError, reload } = useLoad(() => api<Sale>('GET', salePath), [api, salePath], { keepFresh: true })
   // Wrapped, so "no address on file" (an empty response) is told apart from "still loading".
   const { data: shipFrom, error: addressError, refreshError: addressRefreshError, reload: reloadAddress } = useLoad(
     () => api<ShipAddress | null>('GET', apiPath`/api/orgs/${orgId}/ship-address`).then((address) => ({ address })),
@@ -140,6 +140,7 @@ export function OfferPanel({
   const { data: status, refreshError: statusRefreshError, reload: reloadStatus } = useLoad(
     () => api<CardStatus>('GET', apiPath`/api/orgs/${orgId}/cards/${cardId}/status`),
     [api, orgId, cardId],
+    { keepFresh: true },
   )
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -147,14 +148,17 @@ export function OfferPanel({
   const [confirming, setConfirming] = useState<'sell' | 'withdraw' | null>(null)
   const [editingAddress, setEditingAddress] = useState(false)
 
-  async function act(method: string, path: string, body?: unknown) {
+  /** Runs an action and reloads; false when it was refused or never got through, with the reason on the page. */
+  async function act(method: string, path: string, body?: unknown): Promise<boolean> {
     setActionError(null)
     setBusy(true)
     setConfirming(null)
     try {
       await api(method, path, body)
+      return true
     } catch (e) {
       setActionError(message(e))
+      return false
     } finally {
       setBusy(false)
       // After a refusal too: it usually means the sale moved on, and the panel must show where it is now.

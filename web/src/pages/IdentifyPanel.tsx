@@ -63,12 +63,12 @@ export function IdentifyPanel({
   const [again, setAgain] = useState(false)
   // "Not my card": search instead of the suggestions. Not stored: the answer the collector gives is.
   const [searching, setSearching] = useState(false)
-  const { data, error, refreshError, reload } = useLoad(
+  const { data, error, refreshError, reload, poll } = useLoad(
     () => api<IdentifyView>('GET', apiPath`/api/orgs/${orgId}/cards/${cardId}/identify?again=${String(again)}`),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [api, orgId, cardId, again, photoVersion],
   )
-  usePoll(data?.step === 'READING', reload, 3000)
+  usePoll(data?.step === 'READING', poll, 3000)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
 

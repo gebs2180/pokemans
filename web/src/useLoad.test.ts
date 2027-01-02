@@ -86,6 +86,90 @@ describe('useLoad', () => {
   })
 })
 
+describe('polling and staying fresh', () => {
+  const on = (state: DocumentVisibilityState) => vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state)
+
+  it('shows an answer that takes longer than the poll', async () => {
+    vi.useFakeTimers()
+    const answers: ReturnType<typeof deferred<string>>[] = []
+    const loader = vi.fn(() => {
+      answers.push(deferred<string>())
+      return answers[answers.length - 1].promise
+    })
+    const { result, unmount } = renderHook(() => {
+      const load = useLoad(loader, [])
+      usePoll(load.data !== 'done', load.poll, 2000)
+      return load
+    })
+    await act(async () => vi.advanceTimersByTime(7000)) // three ticks, one request
+    expect(loader).toHaveBeenCalledTimes(1)
+    await act(async () => answers[0].resolve('reading'))
+    expect(result.current.data).toBe('reading')
+
+    await act(async () => vi.advanceTimersByTime(2000))
+    expect(loader).toHaveBeenCalledTimes(2)
+    await act(async () => answers[1].resolve('done'))
+    expect(result.current.data).toBe('done')
+    unmount()
+  })
+
+  it('polls past a request that never answers', async () => {
+    vi.useFakeTimers()
+    const loader = vi.fn(() => (loader.mock.calls.length === 1 ? new Promise<string>(() => {}) : Promise.resolve('ok')))
+    const { result } = renderHook(() => useLoad(loader, []))
+    act(() => result.current.poll())
+    expect(loader).toHaveBeenCalledTimes(1)
+    await act(async () => vi.advanceTimersByTime(30_000))
+    await act(async () => result.current.poll())
+    expect(result.current.data).toBe('ok')
+  })
+
+  it("lets a reload replace a slow poll, whose answer is from before the change", async () => {
+    const before = deferred<string>()
+    const answers = [Promise.resolve('first'), before.promise, Promise.resolve('after')]
+    const { result } = renderHook(() => useLoad(() => answers.shift()!, []))
+    await waitFor(() => expect(result.current.data).toBe('first'))
+    act(() => result.current.poll())
+    act(() => result.current.reload())
+    await waitFor(() => expect(result.current.data).toBe('after'))
+    await act(async () => before.resolve('before'))
+    expect(result.current.data).toBe('after')
+  })
+
+  it('loads again when someone comes back after ten minutes, and while the page stays open', async () => {
+    vi.useFakeTimers()
+    const loader = vi.fn(() => Promise.resolve('ok'))
+    const visibility = on('visible')
+    const { unmount } = renderHook(() => useLoad(loader, [], { keepFresh: true }))
+    await act(async () => {})
+
+    visibility.mockReturnValue('hidden')
+    await act(async () => vi.advanceTimersByTime(20 * 60_000))
+    expect(loader).toHaveBeenCalledTimes(1)
+    visibility.mockReturnValue('visible')
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+    expect(loader).toHaveBeenCalledTimes(2)
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+    expect(loader).toHaveBeenCalledTimes(2)
+
+    await act(async () => vi.advanceTimersByTime(11 * 60_000))
+    expect(loader).toHaveBeenCalledTimes(3)
+    unmount()
+    await act(async () => vi.advanceTimersByTime(20 * 60_000))
+    expect(loader).toHaveBeenCalledTimes(3)
+    visibility.mockRestore()
+  })
+
+  it("doesn't load again by itself unless asked to", async () => {
+    vi.useFakeTimers()
+    const loader = vi.fn(() => Promise.resolve('ok'))
+    renderHook(() => useLoad(loader, []))
+    await act(async () => vi.advanceTimersByTime(20 * 60_000))
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+    expect(loader).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('usePollBackoff', () => {
   it('waits longer each time, stops when inactive, and gives up after the limit', () => {
     vi.useFakeTimers()
