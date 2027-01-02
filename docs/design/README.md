@@ -1,6 +1,6 @@
 # Design directions, 2027-01-02
 
-**Status: [the new look](#the-new-look) is built** (Zach approved it on 2027-01-02: "Yes start building"). Stages: shared styles and the card's page (#248), after a sale (#251), Home and tabs (#254), then the market, sign-in page and photo steps. Not built: the prototype's Sales tab, the price on Home's cards, and the card gliding between screens. The three directions below are how we got here. Zach had named GradeValue and CardGrade.io "for starters" as competitors ([how we compare](#gradevalue-and-cardgradeio)), and his main concern was theme, CSS and layout.
+**Status: [the new look](#the-new-look) is built** (Zach approved it on 2027-01-02: "Yes start building"). Stages: shared styles and the card's page (#248), after a sale (#251), Home and tabs (#254), the market, sign-in page and photo steps (#255), then prices on Home's cards (#257, #262). Not built: the prototype's Sales tab, and the card gliding between screens. The three directions below are how we got here. Zach had named GradeValue and CardGrade.io "for starters" as competitors ([how we compare](#gradevalue-and-cardgradeio)), and his main concern was theme, CSS and layout.
 
 **Try them:** https://claude.ai/artifact/KnWUxbq4ieCvyhspCGZxbQ (private to Zach), or open [prototype/index.html](prototype/index.html). Each has the same six screens, beside today's app, in light and dark. They're clickable: sell the lynx, ship it, get paid, or say you haven't been.
 
