@@ -77,6 +77,10 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      # What the server's Caddyfile answers for the built app's files.
+      - name: Web server answers
+        run: bash deploy/caddy-test.sh
+        working-directory: ${{ github.workspace }}
 
   # The beta flow in a browser against the real stack (e2e/, docs/local-dev.md): about a minute once built.
   e2e:
