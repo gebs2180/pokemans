@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
@@ -166,6 +166,35 @@ describe('OfferPanel', () => {
     expect(screen.getByLabelText('ZIP code')).toHaveAttribute('inputmode', 'numeric')
     expect(screen.getByLabelText('ZIP code')).toHaveAttribute('autocomplete', 'postal-code')
     expect(screen.getByLabelText('State')).toHaveAttribute('placeholder', 'State, e.g. IL')
+  })
+
+  it('sends the address and how to be paid together, and keeps them when saving fails', async () => {
+    const user = userEvent.setup()
+    let down = true
+    const posts = stubApi([{ offer: offer(), listing: null }], null, () => (down ? respond(503, { detail: 'Try again in a minute.' }) : respond(201, address)))
+    render(<OfferPanel orgId="org1" cardId="card1" />)
+
+    await user.type(await screen.findByLabelText('Name'), 'Sam')
+    await user.type(screen.getByLabelText('Street address'), '1 Main St')
+    await user.type(screen.getByLabelText('City'), 'Springfield')
+    await user.type(screen.getByLabelText('State'), 'il')
+    await user.type(screen.getByLabelText('ZIP code'), '62701')
+    await user.selectOptions(screen.getByLabelText('Pay me by'), 'ZELLE')
+    await user.type(screen.getByLabelText('Your payment details'), 'sam@example.com')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Try again in a minute.')
+    expect(screen.getByLabelText('Your payment details')).toHaveValue('sam@example.com')
+
+    down = false
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(posts).toHaveLength(2))
+    expect(posts[1]).toEqual({
+      url: '/api/orgs/org1/ship-address',
+      body: {
+        name: 'Sam', company: null, street1: '1 Main St', street2: null, city: 'Springfield', state: 'IL', zip: '62701', phone: null,
+        paymentMethod: 'ZELLE', paymentHandle: 'sam@example.com',
+      },
+    })
   })
 
   it('asks before withdrawing a posted card', async () => {
@@ -571,6 +600,28 @@ describe('MarketPage', () => {
     const news = await screen.findByText("Umbreon VMAX is no longer for sale. You didn't buy it.")
     expect(news).toHaveFocus()
     expect(screen.queryByRole('button', { name: /^Confirm: buy/ })).not.toBeInTheDocument()
+
+    // Said once: a later refresh doesn't pull the buyer back to it.
+    await user.click(screen.getByRole('button', { name: 'Change' }))
+    const street = screen.getByLabelText('Street address')
+    await user.click(street)
+    await comeBackAfter(22)
+    expect(street).toHaveFocus()
+  })
+
+  it("doesn't say a card wasn't bought when an earlier try at it got no answer", async () => {
+    const user = userEvent.setup()
+    const items = [item]
+    stubMarket(items, () => respond(503, { detail: 'No answer' }))
+    renderMarket()
+
+    await user.click(await screen.findByRole('button', { name: 'Buy' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm: buy for $419.98' }))
+    await user.click(await screen.findByRole('button', { name: 'Buy' }))
+    items.length = 0
+    await comeBackAfter(11)
+    expect(await screen.findByText(/We can't tell if you bought Umbreon VMAX/)).toBeInTheDocument()
+    expect(screen.queryByText(/You didn't buy it/)).not.toBeInTheDocument()
   })
 
   it("leaves focus alone when a card refused earlier leaves the list in a later refresh", async () => {
@@ -668,7 +719,7 @@ describe('MarketPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Buy' }))
     await user.click(screen.getByRole('button', { name: 'Confirm: buy for $419.98' }))
     expect(await screen.findByRole('status')).toHaveTextContent(
-      "Bought. The seller's label didn't go through yet (No shipping account is set up yet). Try it again from Your deals, or we'll buy it for you.",
+      "You bought Umbreon VMAX. The seller's label didn't go through yet (No shipping account is set up yet). Try it again from Your deals, or we'll buy it for you.",
     )
   })
 
@@ -773,6 +824,68 @@ describe('MarketPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Buy' }))
     expect(await screen.findByText(/We couldn't estimate the postage \(This card is no longer for sale\)/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Confirm: buy for $419.98' })).toBeInTheDocument()
+  })
+
+  it('brings the news of a purchase into view, with the way to the deal', async () => {
+    const user = userEvent.setup()
+    const items = [item]
+    stubMarket(items, () => {
+      items.length = 0
+      return respond(200, { deals: [], labelPending: null })
+    })
+    renderMarket()
+
+    await user.click(await screen.findByRole('button', { name: 'Buy' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm: buy for $419.98' }))
+    const news = await screen.findByText('You bought Umbreon VMAX. The seller has a prepaid label to send it to you.')
+    expect(news.parentElement).toHaveFocus()
+    expect(screen.getByRole('link', { name: 'See the deal and how to pay' })).toHaveAttribute('href', '/orgs/b1/deals')
+    expect(screen.queryByText(/no longer for sale/)).not.toBeInTheDocument()
+  })
+
+  it("says so when the buyer's address can't be checked, and tries again on request", async () => {
+    const user = userEvent.setup()
+    let down = true
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        if (url.endsWith('/ship-address')) return Promise.resolve(down ? respond(500, { detail: 'Server error' }) : respond(200, address))
+        return Promise.resolve(respond(200, [item]))
+      }),
+    )
+    renderMarket()
+
+    const alert = (await screen.findByText(/so we can't show what's for sale: Server error/)).parentElement!
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
+    down = false
+    await user.click(within(alert).getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('button', { name: 'Buy' })).toBeInTheDocument()
+  })
+
+  it('changes the shipping address from the one on file, or leaves it alone', async () => {
+    const user = userEvent.setup()
+    const saved = { ...address, street1: '2 Oak Ave', paymentMethod: null, paymentHandle: null }
+    const fetch = stubMarket([], () => respond(201, saved), { shipTo: { ...address, company: 'Card Shop', paymentMethod: null, paymentHandle: null } })
+    renderMarket()
+
+    await user.click(await screen.findByRole('button', { name: 'Change' }))
+    expect(screen.getByLabelText('Street address')).toHaveValue('1 Main St')
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByLabelText('Street address')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Change' }))
+    await user.clear(screen.getByLabelText('Street address'))
+    await user.type(screen.getByLabelText('Street address'), '2 Oak Ave')
+    await user.click(screen.getByRole('button', { name: 'Save address' }))
+    await waitFor(() => expect(screen.queryByLabelText('Street address')).not.toBeInTheDocument())
+    // What was saved shows at once, and is what the next change starts from.
+    expect(screen.getByText(/2 Oak Ave, Springfield/)).toBeInTheDocument()
+    const sent = fetch.mock.calls.find(([, init]) => init?.method === 'POST')!
+    expect(sent[0]).toBe('/api/orgs/b1/ship-address')
+    // A buyer's address never carries payment details.
+    expect(JSON.parse(String(sent[1]!.body))).toEqual({
+      name: 'Sam', company: 'Card Shop', street1: '2 Oak Ave', street2: null, city: 'Springfield', state: 'IL', zip: '62701', phone: null,
+    })
   })
 
   it('asks for the shipping address before showing anything for sale', async () => {

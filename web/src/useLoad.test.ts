@@ -136,6 +136,17 @@ describe('polling and staying fresh', () => {
     expect(result.current.data).toBe('after')
   })
 
+  it('shows data put there by a change, over a load still on its way', async () => {
+    const slow = deferred<string>()
+    const answers = [Promise.resolve('old'), slow.promise]
+    const { result } = renderHook(() => useLoad(() => answers.shift()!, []))
+    await waitFor(() => expect(result.current.data).toBe('old'))
+    act(() => result.current.reload())
+    act(() => result.current.put('saved'))
+    await act(async () => slow.resolve('old'))
+    expect(result.current.data).toBe('saved')
+  })
+
   it('loads again when someone comes back after ten minutes, and while the page stays open', async () => {
     vi.useFakeTimers()
     const loader = vi.fn(() => Promise.resolve('ok'))

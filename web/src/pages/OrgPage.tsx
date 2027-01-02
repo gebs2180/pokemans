@@ -70,24 +70,29 @@ export function OrgHome({ orgId, title, lead }: { orgId: string; title?: string;
 
 /**
  * An approved buyer lands on the market itself (UX review finding 14): the org page was two tiles with nothing to tell
- * them apart. Anyone who can't buy yet sees the notice and the address.
+ * them apart. Anyone who can't buy yet sees the notice and the address, and no links to lists that would refuse them.
  */
 function BuyerLanding({ orgId, name }: { orgId: string; name: string }) {
   const api = useApi()
-  const { data } = useLoad(() => api<BuyingState>('GET', '/api/me/buying'), [api])
-  if (data?.status === 'APPROVED' && data.orgId === orgId) return <Navigate to={`/orgs/${orgId}/market`} replace />
+  const { data, error } = useLoad(() => api<BuyingState>('GET', '/api/me/buying'), [api])
+  if (!data && !error) return <Loading />
+  const own = data?.orgId === orgId ? data.status : null
+  if (own === 'APPROVED') return <Navigate to={`/orgs/${orgId}/market`} replace />
+  const refused = own === 'WAITING' || own === 'DECLINED'
   return (
     <>
       <h1>{name}</h1>
       <BuyingNotice orgId={orgId} />
-      <ul className="tile-list">
-        <li className="tile">
-          <Link to={`/orgs/${orgId}/market`}>Cards for sale</Link> <span className="muted">raw cards at one firm price each</span>
-        </li>
-        <li className="tile">
-          <Link to={`/orgs/${orgId}/deals`}>Your deals</Link> <span className="muted">cards you bought, labels, and arrivals to record</span>
-        </li>
-      </ul>
+      {!refused && (
+        <ul className="tile-list">
+          <li className="tile">
+            <Link to={`/orgs/${orgId}/market`}>Cards for sale</Link> <span className="muted">raw cards at one firm price each</span>
+          </li>
+          <li className="tile">
+            <Link to={`/orgs/${orgId}/deals`}>Your deals</Link> <span className="muted">cards you bought, labels, and arrivals to record</span>
+          </li>
+        </ul>
+      )}
       <AddressPanel orgId={orgId} title="Where cards ship to" />
     </>
   )

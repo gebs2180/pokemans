@@ -76,6 +76,7 @@ describe('AdminLabelsPage', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn((url: string, init?: RequestInit) => {
+        if (init?.method === 'POST' && !init.body) return Promise.resolve(respond(503, { detail: 'No shipping account is set up yet.' }))
         if (init?.method === 'POST') {
           posts.push({ url, body: JSON.parse(String(init.body)) })
           return Promise.resolve(new Response(null, { status: 201 }))
@@ -89,7 +90,9 @@ describe('AdminLabelsPage', () => {
       </MemoryRouter>,
     )
 
-    await user.click(await screen.findByRole('button', { name: 'It shipped another way: record the arrival' }))
+    await user.click(await screen.findByRole('button', { name: 'Buy the label again' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'It shipped another way: record the arrival' }))
     await user.click(screen.getByLabelText('Arrived as shown'))
     await user.type(screen.getByLabelText('Note'), "seller's own stamps")
     await user.click(screen.getByRole('button', { name: 'Record' }))
@@ -98,5 +101,6 @@ describe('AdminLabelsPage', () => {
       expect(posts).toEqual([{ url: '/api/admin/deals/l1/received?buyerOrgId=b1', body: { note: "seller's own stamps" } }]),
     )
     expect(await screen.findByText('No deals are waiting for a label.')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

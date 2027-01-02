@@ -36,7 +36,7 @@ export function SoldPanel({
   address: ShipAddress | null | undefined
   busy: boolean
   act: (method: string, path: string, body?: unknown) => Promise<boolean>
-  onAddressSaved: () => void
+  onAddressSaved: (saved: ShipAddress) => void
 }) {
   const policy = usePolicy()
   // Each of these is recorded for good and the other side sees it: each asks once more.

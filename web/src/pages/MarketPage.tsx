@@ -26,7 +26,7 @@ import { safeHref } from '../safeHref'
 import { Chip, EmptyState, Field, Loading, PageError, RefreshError } from '../ui'
 import { useFormError } from '../useFormError'
 import { useLoad } from '../useLoad'
-import { AddressForm, AddressPanel } from './AddressForm'
+import { AddressBox, AddressForm } from './AddressForm'
 import { HowPriced } from './OfferPanel'
 import { DealTimeline } from './DealTimeline'
 import { dealSteps } from '../dealSteps'
@@ -242,40 +242,56 @@ export function MarketPage() {
   const api = useApi()
   const { data, error, refreshError, reload } = useLoad(() => api<MarketItem[]>('GET', apiPath`/api/orgs/${orgId}/market`), [api, orgId], { keepFresh: true })
   // Wrapped, so "no address on file" (an empty response) is told apart from "still loading".
-  const { data: shipTo, refreshError: addressRefreshError, reload: reloadAddress } = useLoad(
+  const { data: shipTo, error: addressError, refreshError: addressRefreshError, reload: reloadAddress, put: putAddress } = useLoad(
     () => api<ShipAddress | null>('GET', apiPath`/api/orgs/${orgId}/ship-address`).then((address) => ({ address })),
     [api, orgId],
   )
   const [confirming, setConfirming] = useState<MarketItem | null>(null)
   const [postage, setPostage] = useState<{ listingId: string; estimate?: PostageEstimate; error?: string } | null>(null)
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState<string | null>(null)
+  const [bought, setBought] = useState<{ listingId: string; ok: boolean; text: string } | null>(null)
+  // The card leaves the list once bought, so the page may look as if nothing happened: bring the news into view.
+  const boughtRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (bought) boughtRef.current?.focus()
+  }, [bought])
   // A refusal shows by the card it's about: on a phone the top of the list is off-screen.
   const [failed, setFailed] = useState<Refusal | null>(null)
   // Unless the card has left the list, usually because another buyer was first: then it shows at the top, with focus.
   const gone = failed !== null && data !== null && !data.some((item) => item.listingId === failed.listingId)
   // The page also refreshes by itself, and the card being confirmed may have sold meanwhile: say so, or it just vanishes.
-  const lost = confirming !== null && !busy && data !== null && !data.some((item) => item.listingId === confirming.listingId) ? confirming : null
+  const [lost, setLost] = useState<string | null>(null)
+  const lostRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (lost) lostRef.current?.focus()
+  }, [lost])
   const goneRef = useRef<HTMLParagraphElement>(null)
   // Focus goes to the news only when it answers what the buyer just did, not when a later refresh drops a card refused earlier.
   const answering = useRef(false)
   useEffect(() => {
-    if ((gone && answering.current) || lost) goneRef.current?.focus()
+    if (gone && answering.current) goneRef.current?.focus()
     answering.current = false
+    if (confirming && !busy && data && !data.some((item) => item.listingId === confirming.listingId)) {
+      setConfirming(null)
+      // An earlier try at it may have bought it after all: that notice already says to check.
+      if (failed?.listingId !== confirming.listingId) setLost(confirming.card.name)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data])
 
   async function accept({ listingId, card }: MarketItem) {
-    setMessage(null)
+    setBought(null)
     setFailed(null)
     setBusy(true)
     try {
       const result = await api<AcceptResult>('POST', apiPath`/api/orgs/${orgId}/market/${listingId}/accept`)
-      setMessage(
-        result.labelPending
-          ? `Bought. The seller's label didn't go through yet (${result.labelPending.replace(/\.$/, '')}). Try it again from Your deals, or we'll buy it for you.`
-          : 'Bought: the seller has a prepaid label to you. It is in Your deals.',
-      )
+      setBought({
+        listingId,
+        ok: !result.labelPending,
+        text: result.labelPending
+          ? `You bought ${card.name}. The seller's label didn't go through yet (${result.labelPending.replace(/\.$/, '')}). Try it again from Your deals, or we'll buy it for you.`
+          : `You bought ${card.name}. The seller has a prepaid label to send it to you.`,
+      })
     } catch (e) {
       setFailed({
         listingId,
@@ -294,6 +310,7 @@ export function MarketPage() {
 
   async function confirm(item: MarketItem) {
     const { listingId } = item
+    setLost(null)
     setConfirming(item)
     setPostage({ listingId })
     try {
@@ -316,14 +333,15 @@ export function MarketPage() {
         </p>
         <section className="panel">
           <RefreshError message={addressRefreshError} onRetry={reloadAddress} />
-          <AddressForm orgId={orgId} onSaved={reloadAddress} />
+          <AddressForm orgId={orgId} onSaved={(address) => putAddress({ address })} />
         </section>
       </>
     )
   }
   return (
     <>
-      <BuyerNav orgId={orgId} />
+      {/* Counts again after a purchase. */}
+      <BuyerNav key={bought?.listingId} orgId={orgId} />
       <h1 className="sr-only">Cards for sale</h1>
       <p className="muted">
         Each raw card has one firm price, based on the grade it's likely to be. Accepting buys it at that price, whatever it grades;
@@ -346,16 +364,27 @@ export function MarketPage() {
         </p>
       )}
       {lost && (
-        <p ref={goneRef} tabIndex={-1} className="alert alert-warning" role="alert">
-          {lost.card.name} is no longer for sale. You didn't buy it.
+        <p ref={lostRef} tabIndex={-1} className="alert alert-warning" role="alert">
+          {lost} is no longer for sale. You didn't buy it.
         </p>
       )}
-      {message && (
-        <p role="status" className={message.startsWith('Bought:') ? 'alert alert-success' : 'alert alert-warning'}>
-          {message}
-        </p>
+      {bought && (
+        <div ref={boughtRef} tabIndex={-1} role="status" className={bought.ok ? 'alert alert-success' : 'alert alert-warning'}>
+          <p>{bought.text}</p>
+          <p>
+            <Link to={`/orgs/${orgId}/deals`}>See the deal and how to pay</Link>
+          </p>
+        </div>
       )}
-      {(!data || !shipTo) && <Loading />}
+      {addressError && (
+        <div className="alert alert-danger" role="alert">
+          <p>We couldn't check where your cards ship to, so we can't show what's for sale: {addressError}</p>
+          <button type="button" className="link" onClick={reloadAddress}>
+            Try again
+          </button>
+        </div>
+      )}
+      {(!data || !shipTo) && !addressError && <Loading />}
       {shipTo && data?.length === 0 && (
         <EmptyState title="Nothing posted right now.">
           <p>New cards show here as collectors post them.</p>
@@ -427,7 +456,7 @@ export function MarketPage() {
             </section>
           )
         })}
-      <AddressPanel orgId={orgId} title="Where cards ship to" />
+      {shipTo && <AddressBox orgId={orgId} title="Where cards ship to" address={shipTo.address} onSaved={(address) => putAddress({ address })} />}
     </>
   )
 }
@@ -438,7 +467,7 @@ export function DealsPage() {
   const { orgId = '' } = useParams()
   const api = useApi()
   const { data, error, refreshError, reload } = useLoad(() => api<Deal[]>('GET', apiPath`/api/orgs/${orgId}/deals`), [api, orgId], { keepFresh: true })
-  const { data: record, refreshError: recordRefreshError, reload: reloadRecord } = useLoad(
+  const { data: record, error: recordError, refreshError: recordRefreshError, reload: reloadRecord } = useLoad(
     () => api<BuyerOutcomeRecord>('GET', apiPath`/api/orgs/${orgId}/deal-outcomes`),
     [api, orgId],
   )
@@ -466,7 +495,7 @@ export function DealsPage() {
       <BuyerNav orgId={orgId} />
       <h1 className="sr-only">Your deals</h1>
       <RefreshError
-        message={refreshError ?? recordRefreshError}
+        message={refreshError ?? recordRefreshError ?? recordError}
         onRetry={() => {
           reload()
           reloadRecord()

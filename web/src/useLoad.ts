@@ -13,6 +13,7 @@ const STUCK_MS = 30_000
  *
  * {@code reload} replaces a load still on its way: call it after a change, whose answer an older load can't have.
  * {@code poll} leaves it alone: call it on a timer, or answers slower than the timer would never show.
+ * {@code put} takes the new data from a change's own answer, with nothing left to load.
  *
  * @param keepFresh also loads again once the data is {@link STALE_MS} old and the page is on screen, as when someone comes
  *   back to the app. For what moves on by itself (a sale), and for photos, whose links stop working after 15 minutes
@@ -34,9 +35,13 @@ export function useLoad<T>(loader: () => Promise<T>, deps: unknown[], { keepFres
   // When the load on its way began, and when the last one that worked did; null for none.
   const pendingSince = useRef<number | null>(null)
   const freshAt = useRef<number | null>(null)
+  const cancel = useRef(() => {})
 
   useEffect(() => {
     let cancelled = false
+    cancel.current = () => {
+      cancelled = true
+    }
     const started = Date.now()
     pendingSince.current = started
     load()
@@ -66,6 +71,13 @@ export function useLoad<T>(loader: () => Promise<T>, deps: unknown[], { keepFres
     if (pendingSince.current === null || Date.now() - pendingSince.current >= STUCK_MS) reload()
   }, [reload])
 
+  const put = useCallback((value: T) => {
+    cancel.current()
+    pendingSince.current = null
+    freshAt.current = Date.now()
+    setState({ data: value, failure: null })
+  }, [])
+
   useEffect(() => {
     if (!keepFresh) return
     const check = () => {
@@ -80,7 +92,7 @@ export function useLoad<T>(loader: () => Promise<T>, deps: unknown[], { keepFres
     }
   }, [keepFresh, poll])
 
-  return { data, error: data === null ? failure : null, refreshError: data === null ? null : failure, reload, poll }
+  return { data, error: data === null ? failure : null, refreshError: data === null ? null : failure, reload, poll, put }
 }
 
 /**
