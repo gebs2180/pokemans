@@ -7,16 +7,18 @@ import com.pokemans.app.condition.PreGradeFailures;
 import com.pokemans.app.intake.CardItems;
 import com.pokemans.app.valuation.CardInputs;
 import com.pokemans.app.valuation.UnvaluedReason;
+import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Stream;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -81,8 +83,10 @@ class CardStatusService {
     /**
      * @param due   when it runs out, or null
      * @param sides for a retake, the sides to take again
+     * @param frontUrl a short-lived link to the card's current front photo; null without one, and for {@link Need#CHECKING},
+     *                 which home only counts
      */
-    record NeedsYou(UUID cardId, String label, Need need, Instant due, List<String> sides) {
+    record NeedsYou(UUID cardId, String label, Need need, Instant due, List<String> sides, URI frontUrl) {
     }
 
     /** An offer this close to ending says so, on top of saying it's ready. */
@@ -139,7 +143,7 @@ class CardStatusService {
     @Transactional(readOnly = true)
     List<NeedsYou> needsYou(UUID orgId, boolean selling) {
         Instant now = Instant.now();
-        return cardItems.inCollectionsOf(orgId).stream().map(card -> {
+        List<NeedsYou> needs = cardItems.inCollectionsOf(orgId).stream().map(card -> {
             CardStatus status = stage(card.id());
             List<String> sides = status.stage() == Stage.PHOTOS ? cardItems.sidesToRetake(card.id()) : List.of();
             Need need = need(status, !sides.isEmpty(), now);
@@ -148,8 +152,10 @@ class CardStatusService {
             }
             boolean wanted = need != null && (selling || !OFFER_NUDGES.contains(need));
             Instant due = need == Need.CHECKING ? status.waitingSince() : status.deadline();
-            return wanted ? new NeedsYou(card.id(), card.label(), need, due, sides) : null;
+            return wanted ? new NeedsYou(card.id(), card.label(), need, due, sides, null) : null;
         }).filter(Objects::nonNull).toList();
+        Map<UUID, URI> fronts = cardItems.frontUrls(needs.stream().filter(n -> n.need() != Need.CHECKING).map(NeedsYou::cardId).toList());
+        return needs.stream().map(n -> new NeedsYou(n.cardId(), n.label(), n.need(), n.due(), n.sides(), fronts.get(n.cardId()))).toList();
     }
 
     /**

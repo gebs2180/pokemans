@@ -26,9 +26,11 @@ final class IntakeViews {
      *                        a single card, front for a lot)
      * @param missingSides    required sides without a passing photo yet
      * @param photosFrozen    why the photos can't change any more (the card is posted or sold), or null
+     * @param frontUrl        a short-lived link to a picture of the card, lists included: its current front (the newest
+     *                        that passed), as the card page shows it; null without one
      */
     record CardView(UUID id, String label, boolean named, boolean lot, int quantity, boolean captureComplete,
-                    List<Photo.Side> missingSides, List<PhotoView> photos, String photosFrozen) {
+                    List<Photo.Side> missingSides, List<PhotoView> photos, String photosFrozen, URI frontUrl) {
     }
 
     /**
@@ -81,15 +83,17 @@ final class IntakeViews {
     }
 
     static CardView card(CardItem card, List<Photo> photos) {
-        return card(card, photos, p -> null, p -> SurfaceLinks.NONE, null);
+        return card(card, photos, p -> null, p -> null, p -> SurfaceLinks.NONE, null);
     }
 
     /**
      * @param link     a thumbnail link for an uploaded photo, or null
+     * @param front    the same for the card's current front alone, so a list can have it without the rest
      * @param surfaceLinks links to an uploaded photo's wide, full-resolution and detail crops
      * @param frozen   why the photos can't change any more, or null
      */
-    static CardView card(CardItem card, List<Photo> photos, Function<Photo, URI> link, Function<Photo, SurfaceLinks> surfaceLinks, String frozen) {
+    static CardView card(CardItem card, List<Photo> photos, Function<Photo, URI> link, Function<Photo, URI> front,
+                         Function<Photo, SurfaceLinks> surfaceLinks, String frozen) {
         List<Photo.Side> required = card.isLot() ? List.of(Photo.Side.FRONT) : List.of(Photo.Side.FRONT, Photo.Side.BACK);
         List<Photo.Side> missing = required.stream()
                 .filter(side -> photos.stream().noneMatch(p -> p.getSide() == side && p.getStatus() == Photo.Status.PASSED))
@@ -98,7 +102,8 @@ final class IntakeViews {
         return new CardView(card.getId(), card.getLabel(), card.isNamed(), card.isLot(), card.getQuantity(), missing.isEmpty(), missing,
                 photos.stream().map(p -> p.getStatus() == Photo.Status.AWAITING_UPLOAD ? photo(p, current.contains(p), null, SurfaceLinks.NONE)
                                 : photo(p, current.contains(p), link.apply(p), surfaceLinks.apply(p)))
-                        .toList(), frozen);
+                        .toList(), frozen,
+                current.stream().filter(p -> p.getSide() == Photo.Side.FRONT).findFirst().map(front).orElse(null));
     }
 
     /** Each side's newest passing photo, front, back then close-up: what buyers and reviewers are shown. */

@@ -2,8 +2,12 @@ package com.pokemans.app.intake;
 
 import com.pokemans.app.storage.BlobStore;
 import com.pokemans.app.storage.StorageProperties;
+import java.net.URI;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
@@ -229,6 +233,24 @@ public class CardItems {
     @Transactional(readOnly = true)
     public List<PhotoRef> currentPhotos(UUID cardId) {
         return IntakeViews.current(photos.findByCardItemIdOrderByCreatedAtAsc(cardId)).stream().map(CardItems::ref).toList();
+    }
+
+    /**
+     * A short-lived link to each card's current front photo, as its own page shows it; a card without one is absent. One
+     * query for them all. Only for someone who may open these cards: without a crop it is the photo as uploaded. No
+     * access check.
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, URI> frontUrls(Collection<UUID> cardIds) {
+        if (cardIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, Photo> newest = new HashMap<>();
+        photos.findByCardItemIdInAndSideAndStatusOrderByCreatedAtAsc(cardIds, Photo.Side.FRONT, Photo.Status.PASSED)
+                .forEach(p -> newest.put(p.getCardItemId(), p));
+        Map<UUID, URI> urls = new HashMap<>();
+        newest.forEach((card, photo) -> urls.put(card, intake.thumbnail(photo)));
+        return urls;
     }
 
     /**

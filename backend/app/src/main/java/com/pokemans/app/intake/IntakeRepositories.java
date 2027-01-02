@@ -1,6 +1,7 @@
 package com.pokemans.app.intake;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -77,6 +78,8 @@ interface PhotoRepository extends JpaRepository<Photo, UUID> {
     List<Photo> findByCardItemIdInOrderByCreatedAtAsc(List<UUID> cardItemIds);
 
     List<Photo> findByCardItemIdOrderByCreatedAtAsc(UUID cardItemId);
+
+    List<Photo> findByCardItemIdInAndSideAndStatusOrderByCreatedAtAsc(Collection<UUID> cardItemIds, Photo.Side side, Photo.Status status);
 
     Optional<Photo> findByIdAndOrgId(UUID id, UUID orgId);
 
