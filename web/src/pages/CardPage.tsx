@@ -19,6 +19,8 @@ import {
 import { safeHref } from '../safeHref'
 import { useLoad, usePollBackoff } from '../useLoad'
 import { useOrg } from '../useOrg'
+import { CardHero, CardLight } from '../CardHero'
+import { isHolo } from '../cardPick'
 import { Chip, LoadError, Loading, PageError, RefreshError, StageChip } from '../ui'
 import { IdentifyPanel } from './IdentifyPanel'
 import { OfferPanel } from './OfferPanel'
@@ -36,7 +38,7 @@ const SIDE_HINT: Record<Side, string> = {
 }
 
 /** Stages whose next step the offer panel says, right below the status line, in place of its button. */
-const SAID_BY_OFFER_PANEL = new Set<CardStage>(['IDENTIFYING', 'ASSESSING', 'PRICING', 'NO_OFFER', 'OVER_LIMIT', 'READY', 'LISTED', 'SOLD', 'SHIPPED', 'ARRIVED', 'PAID', 'RETURNED'])
+const SAID_BY_OFFER_PANEL = new Set<CardStage>(['IDENTIFYING', 'ASSESSING', 'PRICING', 'NO_OFFER', 'OVER_LIMIT', 'READY', 'OFFERED', 'LISTED', 'SOLD', 'SHIPPED', 'ARRIVED', 'PAID', 'RETURNED'])
 
 /** Stages we're working through ourselves, so the page checks back by itself. */
 const WORKING_ON_IT = new Set<CardStage>(['IDENTIFYING', 'ASSESSING', 'PRICING'])
@@ -76,6 +78,8 @@ export function CardPage() {
   const [settledVersion, setSettledVersion] = useState(0)
   // Bumped when the collector says which card it is: what happens next changes, and both panels below say it.
   const [answerVersion, setAnswerVersion] = useState(0)
+  // Loaded with the card's status, and shown after the offer: the price comes first.
+  const [condition, setCondition] = useState<ConditionSummary | null>(null)
   const onSettled = useCallback(() => setSettledVersion((v) => v + 1), [])
 
   useEffect(() => {
@@ -129,7 +133,6 @@ export function CardPage() {
       key={`offer:${photoVersion}:${settledVersion}:${answerVersion}`}
       orgId={orgId}
       cardId={cardId}
-      frontUrl={safeHref(card.photos.find((p) => p.side === 'FRONT' && p.current)?.url)}
       onChange={() => {
         reload()
         setSaleVersion((v) => v + 1)
@@ -140,14 +143,11 @@ export function CardPage() {
   const offerFirst = card.captureComplete && !contributor
   // Until front and back pass there's one thing to do: one instruction, and nothing else asking for them (review finding 11).
   const starting = !card.captureComplete && !card.lot
+  const front = safeHref(card.photos.find((p) => p.side === 'FRONT' && p.current)?.url)
+  const led = !starting && !card.lot ? front : undefined
   const shown = starting ? sides.filter((s) => s !== 'DETAIL') : sides
-  return (
+  const details = (
     <>
-      <p className="back">
-        <button className="link" onClick={() => navigate(-1)}>
-          ← Back
-        </button>
-      </p>
       <h1>{card.label}</h1>
       <RefreshError message={refreshError} onRetry={reload} />
       <LoadError what="We couldn't load this card's offer" message={orgError} onRetry={reloadOrg} />
@@ -177,6 +177,7 @@ export function CardPage() {
           heading={card.label}
           offerFirst={offerFirst}
           onSettled={onSettled}
+          onCondition={setCondition}
         />
       )}
       {contributor && !card.lot && (
@@ -184,16 +185,17 @@ export function CardPage() {
           We need photos of this card from before it was graded: the raw card, out of the slab. Photos of the slab can't be used.
         </p>
       )}
+      {card.photosFrozen && <p className="muted small">{card.photosFrozen}</p>}
+      {card.lot && <p className="muted">Lot of {card.quantity}: one photo of the whole lot, laid out flat, is enough. Lots don't get offers.</p>}
+      {offerFirst && offerPanel}
+      {seller && !contributor && !starting && !card.lot && condition && <LikelyGrade condition={condition} />}
       {!starting && (
-        <p className={`capture-summary alert ${card.captureComplete ? 'alert-success' : 'alert-warning'}`}>
+        <p className={card.captureComplete ? 'capture-summary muted small' : 'capture-summary alert alert-warning'}>
           {card.captureComplete
             ? 'All required photos passed.'
             : `Still needed: ${card.missingSides.map((s) => SIDE_LABEL[s].toLowerCase()).join(' and ')}.`}
         </p>
       )}
-      {card.photosFrozen && <p className="muted small">{card.photosFrozen}</p>}
-      {card.lot && <p className="muted">Lot of {card.quantity}: one photo of the whole lot, laid out flat, is enough. Lots don't get offers.</p>}
-      {offerFirst && offerPanel}
 
       {!contributor && !card.lot && !card.photosFrozen && !card.photos.some((p) => p.status !== 'AWAITING_UPLOAD') && (
         <p className="small">
@@ -329,6 +331,26 @@ export function CardPage() {
       )}
     </>
   )
+  return (
+    <>
+      <p className="back">
+        <button className="link" onClick={() => navigate(-1)}>
+          ← Back
+        </button>
+      </p>
+      {/* Once the photos pass, the card leads its own page; until then the photos are the task. One tree for both, so the
+          panels keep what's typed in them as it changes. */}
+      <div className={led ? 'card-detail' : undefined}>
+        {led && <CardLight src={led} />}
+        {led && (
+          <div className="card-stage">
+            <CardHero src={led} foil={isHolo(card.label)} />
+          </div>
+        )}
+        <div>{details}</div>
+      </div>
+    </>
+  )
 }
 
 /** Where the card is on the way to a sale, the card as we identified it, and what happens next. */
@@ -338,17 +360,21 @@ function StatusLine({
   heading,
   offerFirst,
   onSettled,
+  onCondition,
 }: {
   orgId: string
   cardId: string
   heading: string
   offerFirst: boolean
   onSettled?: () => void
+  onCondition: (condition: ConditionSummary | null) => void
 }) {
   const api = useApi()
   const { data, error, refreshError, reload, poll } = useLoad(() => api<CardStatus>('GET', apiPath`/api/orgs/${orgId}/cards/${cardId}/status`), [api, orgId, cardId], { keepFresh: true })
   const working = data != null && WORKING_ON_IT.has(data.stage)
   const gaveUp = usePollBackoff(working, poll)
+  const condition = data?.condition ?? null
+  useEffect(() => onCondition(condition), [condition, onCondition])
   // Once polling has seen the card move on from a working stage, the offer panel loads its status again.
   const wasWorking = useRef(false)
   useEffect(() => {
@@ -366,9 +392,9 @@ function StatusLine({
     <div className="status-line">
       <RefreshError message={refreshError} onRetry={reload} />
       {data.identity && <IdentityExtras identity={data.identity} heading={heading} />}
-      {data.condition && <LikelyGrade condition={data.condition} />}
-      <p>
+      <p className="status-now">
         <StageChip stage={data.stage} />
+        {deadline && <strong>{deadline}</strong>}
       </p>
       {working && !gaveUp && (
         <p role="status" className="small">
@@ -380,11 +406,6 @@ function StatusLine({
       {data.stage === 'READY' && (
         <p role="status">
           <strong>Your card is ready: get your instant offer below.</strong>
-        </p>
-      )}
-      {deadline && (
-        <p>
-          <strong>{deadline}</strong>
         </p>
       )}
       {!(offerFirst && SAID_BY_OFFER_PANEL.has(data.stage)) && <p className="muted small">{data.nextStep}</p>}
@@ -400,10 +421,10 @@ export function LikelyGrade({ condition }: { condition: ConditionSummary }) {
   if (!graded && measured.length === 0 && !mayBeUngradable) return null
   const range = low === high ? `PSA ${low}` : `PSA ${low}–${high}, most likely ${mostLikely}`
   return (
-    <div className="likely-grade">
+    <section className="panel likely-grade" aria-label="Likely grade">
       {graded && (
         <p>
-          <span className="muted">Likely grade</span> <strong>{range}</strong>
+          <span className="muted">Likely grade</span> <strong className="likely-range">{range}</strong>
         </p>
       )}
       {holdingBack.length > 0 && (
@@ -432,7 +453,7 @@ export function LikelyGrade({ condition }: { condition: ConditionSummary }) {
       {graded && (
         <p className="muted small">Our estimate from your photos, not a grade. An offer's price stays the same whatever grade the card gets.</p>
       )}
-    </div>
+    </section>
   )
 }
 

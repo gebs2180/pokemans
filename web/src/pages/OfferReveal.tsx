@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { likelyRungs, money, type MeasuredCentering, type Offer, type SideCentering } from '../api'
 import { hasSeenOffer, markOfferSeen, prefersReducedMotion } from '../offerSeen'
 import { slipCents } from '../slip'
@@ -89,50 +89,50 @@ export function CenteringNote({ centering }: { centering?: MeasuredCentering | n
   )
 }
 
-function RevealBack({ offer, centering }: { offer: Offer; centering?: MeasuredCentering | null }) {
+/**
+ * The price with smaller cents, a digit at a time so they can roll in. Screen readers get it whole, and only once: the
+ * pieces are hidden from them.
+ */
+function BigPrice({ price }: { price: number }) {
+  const [dollars, cents] = money(price).split('.')
   return (
-    <>
-      <p className="reveal-label">Firm offer</p>
-      <p className="offer-price">{money(offer.price)}</p>
-      <PriceBreakdown offer={offer} />
-      <CenteringNote centering={centering} />
-      <p className="reveal-final">Final. No re-grade on arrival.</p>
-    </>
+    <p className="offer-price">
+      <span className="sr-only">{money(price)}</span>
+      {[...dollars].map((character, i) => (
+        <span key={i} className="digit" style={{ '--i': i } as CSSProperties} aria-hidden="true">
+          {character}
+        </span>
+      ))}
+      <span className="digit cents" style={{ '--i': dollars.length } as CSSProperties} aria-hidden="true">
+        .{cents}
+      </span>
+    </p>
   )
 }
 
-/** The card turns over once it is mostly on screen; where there's no way to tell, straight away. */
+/** The price rolls in once it is mostly on screen; where there's no way to tell, straight away. */
 const VISIBLE = 0.6
 
 /**
- * The price a collector is offered. The first time they see an offer the card turns over, once it's mostly in view, and
- * the price is on its back; after that, and with reduced motion on, the same back is simply there. It counts as seen
- * only once the turn has finished, so a phone that opens it below the fold still gets the moment.
+ * The price a collector is offered. The first time they see an offer its digits roll into place, once they're mostly in
+ * view; after that, and with reduced motion on, the price is simply there. It counts as seen only once the digits have
+ * settled, so a phone that opens it below the fold still gets the moment.
  *
- * @param frontUrl the card's front, cropped, shown until it turns over; a plain card face when there isn't one
  * @param centering our own centering measurement, shown beside the grade chances; none when not measured
  */
-export function OfferReveal({
-  offer,
-  frontUrl,
-  centering,
-}: {
-  offer: Offer
-  frontUrl?: string | null
-  centering?: MeasuredCentering | null
-}) {
+export function OfferReveal({ offer, centering }: { offer: Offer; centering?: MeasuredCentering | null }) {
   // Decided once, when the offer first renders.
-  const [flipping, setFlipping] = useState(() => !hasSeenOffer(offer.id) && !prefersReducedMotion())
+  const [rolling, setRolling] = useState(() => !hasSeenOffer(offer.id) && !prefersReducedMotion())
   const [play, setPlay] = useState(false)
   const root = useRef<HTMLDivElement>(null)
 
   // Reduced motion, or already seen: nothing plays, so only a first sight needs recording here.
   useEffect(() => {
-    if (!flipping) markOfferSeen(offer.id)
-  }, [flipping, offer.id])
+    if (!rolling) markOfferSeen(offer.id)
+  }, [rolling, offer.id])
 
   useEffect(() => {
-    if (!flipping) return
+    if (!rolling) return
     const el = root.current
     if (!el || typeof IntersectionObserver === 'undefined') {
       setPlay(true)
@@ -149,31 +149,24 @@ export function OfferReveal({
     )
     watcher.observe(el)
     return () => watcher.disconnect()
-  }, [flipping])
+  }, [rolling])
 
-  if (!flipping) {
-    return (
-      <div className="reveal-static" data-testid="offer-reveal">
-        <RevealBack offer={offer} centering={centering} />
-      </div>
-    )
-  }
   return (
-    <div className="flip" data-testid="offer-reveal" ref={root}>
+    <div data-testid="offer-reveal">
       <div
-        className={`flip-inner${play ? ' play' : ''}`}
-        onAnimationEnd={() => {
-          markOfferSeen(offer.id)
-          setFlipping(false)
+        ref={root}
+        className={`reveal${rolling ? (play ? ' play' : ' waiting') : ''}`}
+        onAnimationEnd={(e) => {
+          // The cents come last.
+          if (rolling && (e.target as HTMLElement).classList.contains('cents')) setRolling(false)
         }}
       >
-        <div className="flip-face flip-front" aria-hidden="true">
-          {frontUrl ? <img src={frontUrl} alt="" /> : <div className="flip-blank" />}
-        </div>
-        <div className="flip-face flip-back">
-          <RevealBack offer={offer} centering={centering} />
-        </div>
+        <p className="reveal-label">Firm offer</p>
+        <BigPrice price={offer.price} />
+        <p className="reveal-final">Final. No re-grade on arrival.</p>
       </div>
+      <PriceBreakdown offer={offer} />
+      <CenteringNote centering={centering} />
     </div>
   )
 }

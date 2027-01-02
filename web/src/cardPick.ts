@@ -33,3 +33,11 @@ export function labelOf(p: PickedCard) {
 export function metaLine(c: CatalogPick) {
   return [c.setName, c.number, c.year, LANGUAGES[c.language] ?? c.language.toUpperCase()].filter((v) => v != null && v !== '').join(' · ')
 }
+
+/**
+ * Whether a card's label says it's a holo of any kind. "Non-holo" is a finish of its own, and isn't one; nor is a name or
+ * set that only starts that way, like Holon Phantoms.
+ */
+export function isHolo(label: string) {
+  return /\bholo(foil)?\b/i.test(label.replace(/\bnon[- ]?holo(foil)?\b/gi, ''))
+}

@@ -1,59 +1,62 @@
 /*
- * Design tokens. Every colour, size and shadow below comes from these, so a brand direction is a swap of this block
- * (docs/brand-directions.md). The direction is Ledger (Zach, 2026-11-13): white, navy ink, one deep green, Manrope with
- * tabular figures on money and percentages. Text pairs meet WCAG AA (4.5:1) on --color-surface and --color-surface-raised;
- * *-soft backgrounds keep AA with their own *-text colour. --color-border is 3:1 or better against white, for controls.
- * The ledger greens: #0f5b4a (accent), #3f8f78 (mid), #9cc9b9 (light), #e3f2ed (tint). Mid and light are for fills such as
- * the grade-chance bar, never for text on white.
+ * Design tokens. Every colour, size and shadow below comes from these. The look (Zach, 2027-01-02, docs/design/README.md)
+ * is paper and ink in Geist: the interface has no colour of its own, so the card's photo brings it (see .card-light).
+ * Colour in the interface always means something: success, warning or danger. Text pairs meet WCAG AA (4.5:1) on
+ * --color-bg, --color-surface and --color-surface-raised; *-soft backgrounds keep AA with their own *-text colour.
+ * --color-border-strong is 3:1 or better against both, for controls; --color-line only separates.
  */
 :root {
   color-scheme: light dark;
 
-  --color-bg: #ffffff;
+  --color-bg: #f3f2f0;
   --color-surface: #ffffff;
   --color-surface-raised: #ffffff;
-  --color-surface-sunken: #f4f7fa;
-  --color-text: #0f1b2d;
-  --color-muted: #566376;
-  --color-border: #8593a6;
-  --color-border-strong: #0f1b2d;
-  --color-line: #e3e7ee;
+  --color-surface-sunken: #ecebe8;
+  --color-text: #131314;
+  --color-muted: #454448;
+  --color-border: #c9c7c4;
+  --color-border-strong: #7c7a7e;
+  --color-line: #e5e3e0;
 
-  --color-accent: #0f5b4a;
-  --color-accent-hover: #0b4538;
+  --color-accent: #131314;
+  --color-accent-hover: #37363a;
   --color-accent-contrast: #ffffff;
-  --color-accent-soft: #e3f2ed;
-  --color-accent-text: #0f5b4a;
-  --color-green-mid: #3f8f78;
-  --color-green-light: #9cc9b9;
+  --color-accent-soft: #ecebe8;
+  --color-accent-text: #131314;
+  --color-ink-2: #4c4b50;
+  --color-ink-3: #8d8b90;
+  --color-ink-4: #c9c7c4;
 
-  --color-success: #1e7a3c;
-  --color-success-soft: #dff5e6;
-  --color-success-text: #17602f;
+  --color-success: #0c6b3d;
+  --color-success-soft: #dff2e6;
+  --color-success-text: #0b5a34;
   --color-warning: #b26a00;
-  --color-warning-soft: #fdf1dc;
-  --color-warning-text: #7a4800;
+  --color-warning-soft: #fdeeda;
+  --color-warning-text: #7a3f00;
   --color-danger: #b42318;
   --color-danger-hover: #931c13;
-  --color-danger-soft: #fdeceb;
+  --color-danger-soft: #fde9e7;
   --color-danger-text: #9a1d14;
   --color-info-soft: var(--color-accent-soft);
   --color-info-text: var(--color-accent-text);
-  --color-focus: #0f5b4a;
+  --color-focus: #131314;
 
-  --font-sans: 'Manrope Variable', system-ui, sans-serif;
-  --font-display: 'Manrope Variable', system-ui, sans-serif;
+  --font-sans: 'Geist Variable', system-ui, sans-serif;
+  --font-display: 'Geist Variable', system-ui, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  --font-weight-display: 800;
-  --text-xs: 0.75rem;
+  --font-weight-display: 650;
+  --text-xs: 0.8125rem;
   --text-sm: 0.875rem;
   --text-base: 1rem;
-  --text-lg: 1.125rem;
-  --text-xl: 1.375rem;
-  --text-2xl: 1.75rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 2rem;
   --text-3xl: 2.25rem;
-  --leading-tight: 1.2;
+  /* The one number a page is about. */
+  --text-price: clamp(3.75rem, 18vw, 5.5rem);
+  --leading-tight: 1.1;
   --leading-normal: 1.5;
+  --tracking-display: -0.035em;
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -63,13 +66,24 @@
   --space-6: 2rem;
   --space-7: 3rem;
 
-  --radius-sm: 0.5rem;
-  --radius-md: 0.75rem;
-  --radius-lg: 1.125rem;
+  --radius-sm: 0.625rem;
+  --radius-md: 1rem;
+  --radius-lg: 1.75rem;
   --radius-pill: 999px;
+  /* A real card's corners, as a share of its width and height. */
+  --radius-card: 4.8% / 3.4%;
 
-  --shadow-1: 0 1px 2px rgb(15 27 45 / 0.08), 0 6px 16px -8px rgb(15 27 45 / 0.25);
-  --shadow-2: 0 4px 12px rgb(16 24 40 / 0.12), 0 2px 4px rgb(16 24 40 / 0.06);
+  --shadow-1: 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 18px 40px -26px rgb(0 0 0 / 0.35);
+  --shadow-2: 0 0 0 0.5px rgb(0 0 0 / 0.1), 0 18px 40px -12px rgb(0 0 0 / 0.3);
+  --shadow-card: 0 40px 50px -28px rgb(0 0 0 / 0.55), 0 10px 16px -8px rgb(0 0 0 / 0.3);
+
+  /* The card's light. Squeezing its range (contrast, then brightness) keeps any photo, even a black one, pale enough for
+     muted text in light mode and dark enough for it in dark mode. */
+  --light-filter: blur(13px) saturate(2.4) contrast(0.4) brightness(1.5);
+  --light-opacity: 0.42;
+
+  /* Settles with a little give, for things that move into place. */
+  --spring: cubic-bezier(0.3, 1.35, 0.4, 1);
 
   --tap: 44px;
   --measure: 42rem;
@@ -80,43 +94,46 @@
   color: var(--color-text);
   background: var(--color-bg);
   -webkit-text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-bg: #0b1524;
-    --color-surface: #101d31;
-    --color-surface-raised: #15243b;
-    --color-surface-sunken: #0d192b;
-    --color-text: #eef2f7;
-    --color-muted: #a9b6c7;
-    --color-border: #6c7d94;
-    --color-border-strong: #eef2f7;
-    --color-line: #243650;
+    --color-bg: #0c0c0d;
+    --color-surface: #19191c;
+    --color-surface-raised: #19191c;
+    --color-surface-sunken: #27272b;
+    --color-text: #f5f4f2;
+    --color-muted: #c3c1c6;
+    --color-border: #3c3b40;
+    --color-border-strong: #86848a;
+    --color-line: #2c2b30;
 
-    --color-accent: #6fcfb2;
-    --color-accent-hover: #8fdcc5;
-    --color-accent-contrast: #062219;
-    --color-accent-soft: #123a30;
-    --color-accent-text: #8fdcc5;
-    --color-green-mid: #3f8f78;
-    /* Darker than the mid green, so the three steps differ in lightness against a dark page. */
-    --color-green-light: #2b5f50;
+    --color-accent: #f5f4f2;
+    --color-accent-hover: #ffffff;
+    --color-accent-contrast: #131314;
+    --color-accent-soft: #2a2a2e;
+    --color-accent-text: #f5f4f2;
+    --color-ink-2: #b4b2b7;
+    --color-ink-3: #7c7a80;
+    --color-ink-4: #4a494e;
 
     --color-success: #6fcf8f;
     --color-success-soft: #14301f;
     --color-success-text: #8fe3aa;
     --color-warning: #f0b45a;
-    --color-warning-soft: #2d2212;
+    --color-warning-soft: #35250f;
     --color-warning-text: #f5c77f;
     --color-danger: #ff8a80;
     --color-danger-hover: #ffaba3;
-    --color-danger-soft: #331816;
+    --color-danger-soft: #3a1a17;
     --color-danger-text: #ffaaa2;
-    --color-focus: #8fdcc5;
+    --color-focus: #f5f4f2;
 
-    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 16px -8px rgb(0 0 0 / 0.6);
-    --shadow-2: 0 6px 18px rgb(0 0 0 / 0.5);
+    --shadow-1: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+    --shadow-2: inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 18px 40px rgb(0 0 0 / 0.6);
+    --light-filter: blur(13px) saturate(2.4) contrast(0.4) brightness(0.8);
+    --light-opacity: 0.45;
   }
 }
 
@@ -139,7 +156,6 @@
 
 body {
   margin: 0;
-  background: var(--color-bg);
   color: var(--color-text);
   overflow-wrap: anywhere;
 }
@@ -150,6 +166,8 @@ h3 {
   font-family: var(--font-display);
   font-weight: var(--font-weight-display);
   line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-display);
+  text-wrap: balance;
   overflow-wrap: break-word;
 }
 
@@ -205,53 +223,38 @@ img {
 .shell {
   max-width: var(--measure);
   margin: 0 auto;
-  padding: 0 var(--space-4) var(--space-7);
+  padding: 0 max(var(--space-4), env(safe-area-inset-right)) var(--space-7) max(var(--space-4), env(safe-area-inset-left));
 }
 
-.shell.wide {
+/* The admin's review tools, and a card beside its details, use a wide screen. */
+.shell.wide,
+.shell:has(.card-detail) {
   max-width: 64rem;
 }
 
+/* Plain on the page, so the card's light runs up behind it. */
 .topbar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: var(--space-4);
-  min-height: 3.5rem;
-  margin: 0 calc(-1 * var(--space-4)) var(--space-4);
-  padding: var(--space-2) var(--space-4);
-  background: var(--color-surface);
-  /* Full width on a wide screen without a 100vw box (which would scroll sideways under a scrollbar). */
-  box-shadow:
-    0 0 0 100vmax var(--color-surface),
-    0 1px 0 100vmax var(--color-border);
-  clip-path: inset(0 -100vmax -1px);
+  min-height: 4rem;
+  margin: 0 0 var(--space-2);
+  padding: max(var(--space-2), env(safe-area-inset-top)) 0 var(--space-2);
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  flex-shrink: 0;
   min-height: var(--tap);
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: 750;
   font-size: var(--text-lg);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.045em;
+  white-space: nowrap;
   text-decoration: none;
   color: var(--color-text);
-}
-
-/* The placeholder mark: a card outline in the accent. A brand direction replaces it. */
-.brand::before {
-  content: '';
-  width: 0.85rem;
-  height: 1.15rem;
-  border: 2.5px solid var(--color-accent);
-  border-radius: 3px;
-  transform: rotate(-8deg);
 }
 
 .who {
@@ -318,17 +321,19 @@ button,
   padding: 0.55rem 1.1rem;
   font: inherit;
   font-weight: 600;
+  letter-spacing: -0.01em;
   line-height: 1.25;
   text-align: center;
   text-decoration: none;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-pill);
   border: 1px solid var(--color-accent);
   background: var(--color-accent);
   color: var(--color-accent-contrast);
   cursor: pointer;
   transition:
     background-color 120ms ease,
-    border-color 120ms ease;
+    border-color 120ms ease,
+    scale 350ms var(--spring);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -342,16 +347,16 @@ button:hover:not(:disabled),
 button.secondary,
 .button.secondary,
 .capture.secondary {
-  background: var(--color-surface);
-  color: var(--color-accent-text);
-  border-color: var(--color-border-strong);
+  background: var(--color-surface-sunken);
+  color: var(--color-text);
+  border-color: transparent;
 }
 
 button.secondary:hover:not(:disabled),
 .button.secondary:hover,
 .capture.secondary:hover {
-  background: var(--color-accent-soft);
-  border-color: var(--color-accent);
+  background: var(--color-border);
+  border-color: transparent;
 }
 
 button.danger {
@@ -471,11 +476,15 @@ button.link:hover:not(:disabled) {
   position: sticky;
   bottom: 0;
   z-index: 10;
-  margin: var(--space-3) calc(-1 * var(--space-4)) calc(-1 * var(--space-4));
-  padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
+  margin: var(--space-3) -1.25rem 0;
+  padding: var(--space-3) 1.25rem calc(var(--space-3) + env(safe-area-inset-bottom));
   background: var(--color-surface-raised);
-  border-top: 1px solid var(--color-border);
   border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+/* Down to the panel's edge, unless something follows: that would slide under the bar. */
+.action-bar:last-child {
+  margin-bottom: calc(-1 * var(--space-5));
 }
 
 .action-bar .actions {
@@ -489,6 +498,10 @@ button.link:hover:not(:disabled) {
     padding: 0;
     border: none;
     background: none;
+  }
+
+  .action-bar:last-child {
+    margin-bottom: 0;
   }
 }
 
@@ -644,10 +657,9 @@ input[type='radio'] {
 .panel,
 .side {
   background: var(--color-surface-raised);
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-1);
-  padding: var(--space-4);
+  padding: var(--space-5) 1.25rem;
   margin: var(--space-4) 0;
 }
 
@@ -688,13 +700,13 @@ input[type='radio'] {
   padding: var(--space-3) var(--space-4);
   min-height: 3.5rem;
   background: var(--color-surface-raised);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: 1.25rem;
   box-shadow: var(--shadow-1);
+  transition: scale 350ms var(--spring);
 }
 
-.tile:has(a:hover) {
-  border-color: var(--color-border-strong);
+.tile:has(a:active) {
+  scale: 0.985;
 }
 
 .tile:has(a:focus-visible) {
@@ -746,8 +758,8 @@ details summary {
 
 /* A disclosure that reads as a control: "How we priced it". */
 details.disclosure {
-  border-top: 1px solid var(--color-border);
-  border-bottom: 1px solid var(--color-border);
+  border-top: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--color-line);
   margin: var(--space-3) 0;
 }
 
@@ -815,8 +827,6 @@ p.error[role='status'] {
   margin: var(--space-3) 0;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
-  border: 1px solid transparent;
-  border-left-width: 4px;
 }
 
 .alert > :first-child {
@@ -839,19 +849,16 @@ p.error[role='status'] {
 .alert-info {
   background: var(--color-info-soft);
   color: var(--color-info-text);
-  border-color: var(--color-accent);
 }
 
 .alert-success {
   background: var(--color-success-soft);
   color: var(--color-success-text);
-  border-color: var(--color-success);
 }
 
 .alert-warning {
   background: var(--color-warning-soft);
   color: var(--color-warning-text);
-  border-color: var(--color-warning);
 }
 
 .alert-danger,
@@ -859,7 +866,6 @@ p.error[role='alert'],
 p.error[role='status'] {
   background: var(--color-danger-soft);
   color: var(--color-danger-text);
-  border-color: var(--color-danger);
 }
 
 .alert a:not(.button),
@@ -878,8 +884,8 @@ p.error[role='status'] {
   border-radius: var(--radius-pill);
   border: 1px solid transparent;
   font-size: var(--text-sm);
-  font-weight: 600;
-  line-height: 1.4;
+  font-weight: 550;
+  line-height: 1.5;
   white-space: nowrap;
 }
 
@@ -894,7 +900,6 @@ p.error[role='status'] {
 .chip-neutral {
   background: var(--color-surface-sunken);
   color: var(--color-muted);
-  border-color: var(--color-border);
 }
 
 .chip-info {
@@ -1004,7 +1009,7 @@ p.error[role='status'] {
   place-items: center;
   aspect-ratio: 63 / 88;
   border: 2px dashed var(--color-border-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-card);
   color: var(--color-muted);
   font-size: var(--text-xs);
   text-align: center;
@@ -1051,8 +1056,7 @@ p.error[role='status'] {
 .photo img,
 .identity img {
   width: 100%;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
 }
 
 /* Labelled photos on listings and deals: three fit across a phone. */
@@ -1087,8 +1091,7 @@ p.error[role='status'] {
   display: block;
   width: 6rem;
   height: auto;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
   background: var(--color-surface-sunken);
 }
 
@@ -1125,8 +1128,10 @@ button.photo-button:hover {
   z-index: 100;
   display: grid;
   grid-template-rows: auto 1fr auto;
-  background: #0d0a16;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: #0c0c0d;
   color: #ffffff;
+  --color-focus: #ffffff;
 }
 
 .viewer-bar {
@@ -1197,22 +1202,35 @@ button.photo-button:hover {
   margin: 0;
 }
 
+/* Where the card is, and by when, on one line. */
+.status-now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.likely-range {
+  display: block;
+  font-size: var(--text-lg);
+  letter-spacing: -0.025em;
+}
+
+.likely-grade > :first-child {
+  margin-top: 0;
+}
+
 /* ---------- Offers ---------- */
 
 /* The firm offer on a card: the one number that matters. */
 .offer-price {
   font-family: var(--font-display);
   font-size: var(--text-3xl);
-  font-weight: 800;
+  font-weight: 680;
   line-height: 1.1;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.05em;
   font-variant-numeric: tabular-nums;
   margin: var(--space-1) 0;
-}
-
-.offer-panel {
-  border-color: var(--color-accent);
-  border-width: 2px;
 }
 
 .confirm {
@@ -1220,6 +1238,12 @@ button.photo-button:hover {
   padding: var(--space-3) var(--space-4);
   background: var(--color-accent-soft);
   border-radius: var(--radius-md);
+}
+
+/* On a tinted ground, the quiet button takes the surface instead of the same tint. */
+.confirm button.secondary,
+.alert button.secondary {
+  background: var(--color-surface);
 }
 
 .confirm > p:first-child {
@@ -1261,7 +1285,7 @@ button.photo-button:hover {
   margin: var(--space-2) 0 var(--space-3);
   padding: var(--space-1);
   background: var(--color-surface-sunken);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-pill);
 }
 
 .tabs a {
@@ -1270,7 +1294,7 @@ button.photo-button:hover {
   align-items: center;
   justify-content: center;
   min-height: var(--tap);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   font-weight: 600;
   color: var(--color-muted);
   text-decoration: none;
@@ -1573,78 +1597,24 @@ button.photo-button:hover {
   cursor: default;
 }
 
-/* ---------- Hobby energy (Zach, 2026-10-26) ----------
-   Sticker look: 2 px ink outlines, solid offset shadows, and the RAWMARK pill. No Pokémon marks, fonts or artwork. */
-
-.panel,
-.side,
-.tile,
-.thumb,
-button,
-.button,
-.capture {
-  border-width: 2px;
-}
-
-button,
-.button,
-.capture {
-  font-family: var(--font-display);
-  font-weight: 700;
-  border-color: var(--color-border-strong);
-  box-shadow: none;
-  transition:
-    background-color 120ms ease,
-    transform 80ms ease,
-    box-shadow 80ms ease;
-}
-
-/* Pressed: the sticker pushes into its shadow. */
-button:active:not(:disabled),
+/* Pressed: it gives a little under the finger. */
+button:active:not(:disabled, .link),
 .button:active,
 .capture:active {
-  transform: translate(2px, 2px);
-  box-shadow: none;
+  scale: 0.97;
 }
 
-button.danger {
-  border-color: var(--color-danger);
-  box-shadow: none;
+/* Photos that are buttons stay still: a press marks a place on them, and shrinking would move it. */
+.surface-zoom:active:not(:disabled),
+.photo-button:active:not(:disabled) {
+  scale: none;
 }
 
-button.link,
-button.link:active:not(:disabled) {
-  box-shadow: none;
-  transform: none;
-}
-
-/* The wordmark: RAWMARK in a ledger-green pill. */
-.brand {
-  min-height: 0;
-  padding: 0.15rem 0.8rem;
-  background: var(--color-accent);
-  color: var(--color-accent-contrast);
-  border: 0;
-  border-radius: var(--radius-pill);
-  box-shadow: none;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
-  transform: none;
-  /* Stays one word on a phone; the email beside it shortens instead. */
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.brand::before {
-  content: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  button:active:not(:disabled),
-  .button:active,
-  .capture:active {
-    transform: none;
-  }
+/* Small square controls keep a small radius: a pill would be a circle with its text at the edge. */
+.hit,
+.calendar button,
+.picker-option {
+  border-radius: var(--radius-sm);
 }
 
 /* ---------- Centering labels ---------- */
@@ -1750,7 +1720,7 @@ h1[tabindex='-1']:focus {
 .slip-total td {
   border-top: 2px solid var(--color-border-strong);
   border-bottom: 0;
-  font-weight: 800;
+  font-weight: 680;
   color: var(--color-accent-text);
   text-align: left;
 }
@@ -1759,7 +1729,7 @@ h1[tabindex='-1']:focus {
   text-align: right;
 }
 
-/* The chance of each grade as one bar. Mid and light greens can't carry text, so the legend below does. */
+/* The chance of each grade as one bar. The paler steps can't carry text, so the legend below does. */
 .chance {
   margin: var(--space-3) 0;
 }
@@ -1782,15 +1752,15 @@ h1[tabindex='-1']:focus {
 }
 
 .seg-2 {
-  background: var(--color-green-mid);
+  background: var(--color-ink-2);
 }
 
 .seg-3 {
-  background: var(--color-green-light);
+  background: var(--color-ink-3);
 }
 
 .seg-4 {
-  background: var(--color-line);
+  background: var(--color-ink-4);
 }
 
 .chance-intro {
@@ -1835,85 +1805,203 @@ h1[tabindex='-1']:focus {
   border: 1px solid var(--color-border);
 }
 
-/* The reveal: the card turns over once, and its back is the offer. */
+/* The offer, under the card: the price is the page's one big number, and everything else is quiet beside it. */
+.reveal {
+  margin: 0 0 var(--space-5);
+}
+
 .reveal-label {
   margin: 0;
-  font-size: var(--text-sm);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--color-accent-text);
+  font-weight: 550;
+  color: var(--color-muted);
+}
+
+.reveal .offer-price {
+  display: flex;
+  margin: var(--space-1) 0 var(--space-2);
+  font-size: var(--text-price);
+  line-height: 1;
+  letter-spacing: -0.065em;
+}
+
+.reveal .cents {
+  margin-top: 0.14em;
+  align-self: flex-start;
+  font-size: 0.5em;
+  line-height: 1;
+  letter-spacing: -0.04em;
 }
 
 .reveal-final {
-  margin: var(--space-2) 0 0;
-  font-weight: 700;
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
-.reveal-static {
-  padding: var(--space-4);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-lg);
-  background: var(--color-accent-soft);
-  color: var(--color-text);
+/* The first time an offer is seen its digits roll into place, once they're on screen (OfferReveal adds .play). */
+.reveal.waiting .digit {
+  opacity: 0;
 }
 
-.flip {
-  perspective: 1200px;
-  max-width: 22rem;
-  margin: var(--space-2) 0;
+.reveal.play .digit {
+  animation: roll 900ms var(--spring) both;
+  animation-delay: calc(var(--i) * 50ms);
 }
 
-.flip-inner {
-  position: relative;
-  display: grid;
-  transform-style: preserve-3d;
+@keyframes roll {
+  from {
+    transform: translateY(70%);
+    opacity: 0;
+  }
 }
 
-/* Waits, face up, until the card is mostly on screen (OfferReveal adds .play). */
-.flip-inner.play {
-  animation: flip-over 900ms 400ms cubic-bezier(0.3, 0.7, 0.2, 1) forwards;
+@media (prefers-reduced-motion: reduce) {
+  .reveal.waiting .digit {
+    opacity: 1;
+  }
 }
 
-.flip-face {
-  grid-area: 1 / 1;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-  border-radius: var(--radius-lg);
+/* ---------- The card itself ---------- */
+
+/* Its photo, tiny and blurred before it's scaled up, so the blur costs a phone almost nothing. Under everything. */
+.card-light {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: min(56rem, 110vh);
   overflow: hidden;
+  /* How many times its 90px the light spreads, always past the screen's edges. Steps, because browsers don't all divide
+     lengths. */
+  --spread: 8;
+  pointer-events: none;
+  opacity: var(--light-opacity);
+  -webkit-mask: linear-gradient(#000 35%, transparent);
+  mask: linear-gradient(#000 35%, transparent);
+  animation: light-up 900ms ease both;
 }
 
-.flip-front img,
-.flip-blank {
+.card-light img {
+  position: absolute;
+  left: 50%;
+  top: -12%;
+  width: 90px;
+  transform: translateX(-50%) scale(var(--spread));
+  transform-origin: 50% 0;
+  filter: var(--light-filter);
+}
+
+@media (min-width: 40rem) {
+  .card-light {
+    --spread: 16;
+  }
+}
+
+@media (min-width: 64rem) {
+  .card-light {
+    --spread: 24;
+  }
+}
+
+@media (min-width: 100rem) {
+  .card-light {
+    --spread: 44;
+  }
+}
+
+@keyframes light-up {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A card's page: the card above its details on a phone, beside them on a wide screen, where it stays as they scroll. */
+.card-stage {
+  display: grid;
+  place-items: center;
+  margin: 0 0 var(--space-5);
+}
+
+@media (min-width: 60rem) {
+  .card-detail {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 4rem;
+    align-items: start;
+  }
+
+  .card-stage {
+    position: sticky;
+    top: var(--space-6);
+    margin: 0;
+  }
+}
+
+.card-hero {
+  --x: 50%;
+  --y: 30%;
+  --turn: 0deg;
+  --tip: 0deg;
+  width: min(64vw, 27vh);
+  perspective: 900px;
+  touch-action: pan-y pinch-zoom;
+}
+
+@media (min-width: 60rem) {
+  .card-hero {
+    width: min(100%, 23rem, 58vh);
+  }
+}
+
+.card-hero-tilt {
+  position: relative;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  transform: rotateX(var(--tip)) rotateY(var(--turn));
+  transition: transform 700ms var(--spring);
+}
+
+.card-hero.live .card-hero-tilt {
+  transition: transform 80ms linear;
+}
+
+.card-hero img {
   display: block;
   width: 100%;
-  height: 100%;
-  min-height: 14rem;
-  object-fit: cover;
-  background: var(--color-surface-sunken);
-  border: 1px solid var(--color-line);
+  /* Holds its place until the photo arrives, so nothing below jumps. */
+  aspect-ratio: auto 63 / 88;
+  border-radius: inherit;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
-.flip-back {
-  transform: rotateY(180deg);
-  padding: var(--space-4);
-  background: var(--color-accent-soft);
-  border: 1px solid var(--color-line);
-  color: var(--color-text);
+/* At rest the photo is untouched: its colours are the card's. */
+.card-foil,
+.card-shine {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 400ms ease;
 }
 
-@keyframes flip-over {
-  to {
-    transform: rotateY(180deg);
-  }
+.card-foil {
+  mix-blend-mode: color-dodge;
+  background: repeating-linear-gradient(115deg, #ff6f91 0 6%, #ffd36f 10%, #7dffb0 16%, #6fd3ff 22%, #b48bff 28%, #ff6f91 34%) var(--x) var(--y) / 260% 260%;
 }
 
-/* No motion asked for: the offer is simply there. (OfferReveal also checks this and skips the card.) */
-@media (prefers-reduced-motion: reduce) {
-  .flip-inner {
-    animation: none;
-    transform: rotateY(180deg);
-  }
+.card-shine {
+  mix-blend-mode: soft-light;
+  background: radial-gradient(circle at var(--x) var(--y), rgb(255 255 255 / 0.65), transparent 46%);
+}
+
+.card-hero.live .card-foil {
+  opacity: 0.38;
+}
+
+.card-hero.live .card-shine {
+  opacity: 1;
 }
 
 /* The deal timeline: a rail down the left, a dot per step. */

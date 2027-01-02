@@ -30,7 +30,10 @@ export function PolicyProvider({ children }: { children: ReactNode }) {
   if (policy) return <PolicyContext.Provider value={policy}>{children}</PolicyContext.Provider>
   if (failed) {
     return (
-      <main>
+      <main className="shell">
+        <p className="topbar">
+          <span className="brand">Rawmark</span>
+        </p>
         <p className="error" role="alert">
           Rawmark couldn't reach its server.{' '}
           <button className="link" onClick={retry}>
