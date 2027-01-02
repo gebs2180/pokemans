@@ -243,6 +243,22 @@ describe('Home', () => {
     expect(screen.queryByRole('link', { name: /Start buying/ })).not.toBeInTheDocument()
   })
 
+  it.each([
+    ['WAITING', 'Buying opens once Zach approves your request.'],
+    ['DECLINED', "We couldn't approve buying on this account."],
+  ])('gives a buyer who is %s no links to lists that would refuse them', async (status, words) => {
+    const buying = { status, orgId: 'b1', orgName: 'Sam buys', appliedAt: null, decidedAt: null, note: null, terms: { version: 'v', text: 't', sha256: 's' } }
+    stub({ ...seller(), '/api/me': me('COLLECTOR', { memberships: [
+      { orgId: 'org1', orgName: 'Sam Test', orgType: 'COLLECTOR', role: 'COLLECTOR' },
+      { orgId: 'b1', orgName: 'Sam buys', orgType: 'BUYER', role: 'BUYER' },
+    ] }), '/api/me/buying': buying, '/orgs/b1/ship-address': null })
+    page('/orgs/b1')
+    expect(await screen.findByText(words, { exact: false })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'See where it stands' })).toHaveAttribute('href', '/account')
+    expect(screen.queryByRole('link', { name: 'Cards for sale' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Your deals' })).not.toBeInTheDocument()
+  })
+
   it('sends someone with one org from its page to home', async () => {
     stub(seller())
     page('/orgs/org1')

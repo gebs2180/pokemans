@@ -83,6 +83,7 @@ export function AdminLabelsPage() {
                 // A refusal stays on the form: a reload could take the deal off this list, and the reason with it.
                 if (!recorded) return
                 setByHand(null)
+                setFailed(null)
                 reload()
               }}
             />
