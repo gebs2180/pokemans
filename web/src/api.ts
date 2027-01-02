@@ -181,7 +181,12 @@ export type CardStatus = {
   /** While the card waits on us (identifying, assessing, pricing), since when; else null. */
   waitingSince?: string | null
   offer: LiveOffer | null
+  /** What it's posted or was paid at. Null in every step between, and whenever the amount paid is in question: then no price is shown. */
+  sale: SalePrice | null
 }
+
+/** Exactly one date is set: while it's posted, until when; once the seller confirmed they were paid, when. */
+export type SalePrice = { price: number; forSaleUntil: string | null; paidOn: string | null }
 
 /** An offer the seller can take now, as the card's own page shows it. Null everywhere once it's posted, sold, withdrawn or over. */
 export type LiveOffer = { price: number; goodUntil: string }

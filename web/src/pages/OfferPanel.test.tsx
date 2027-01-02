@@ -39,7 +39,7 @@ const offer = (over: Partial<Offer> = {}): Offer => ({
 
 const address: ShipAddress = { name: 'Sam', company: null, street1: '1 Main St', street2: null, city: 'Springfield', state: 'IL', zip: '62701', country: 'US', phone: null, paymentMethod: 'VENMO', paymentHandle: '@sam-cards' }
 
-const ready: CardStatus = { cardId: 'card1', stage: 'READY', identity: 'Umbreon VMAX · Evolving Skies 215 · EN', nextStep: 'Ready for an instant offer.', canOffer: true, condition: null, deadline: null, offer: null }
+const ready: CardStatus = { cardId: 'card1', stage: 'READY', identity: 'Umbreon VMAX · Evolving Skies 215 · EN', nextStep: 'Ready for an instant offer.', canOffer: true, condition: null, deadline: null, offer: null, sale: null }
 
 /** Answers GETs by path (sale answers in turn), records POSTs and answers them with {@code postAnswer}. */
 function stubApi(
@@ -172,6 +172,7 @@ describe('OfferPanel', () => {
       condition: null,
       deadline: null,
       offer: null,
+      sale: null,
     }
     stubApi([{ offer: null, listing: null }], address, undefined, identifying)
     render(<OfferPanel orgId="org1" cardId="card1" />)

@@ -1,28 +1,39 @@
 import { useEffect, useState } from 'react'
-import { money, type LiveOffer } from './api'
+import { money, shortDate, type LiveOffer, type SalePrice as Sale } from './api'
 
-const left = (offer: LiveOffer) => new Date(offer.goodUntil).getTime() - Date.now()
-
-/** The longest a browser's timer can wait; a longer one would fire at once. Any offer ends, or is loaded again, well before. */
+/** The longest a browser's timer can wait; a longer one would fire at once. Any price ends, or is loaded again, well before. */
 const LONGEST_WAIT = 2 ** 31 - 1
+
+const left = (until: string) => new Date(until).getTime() - Date.now()
 
 /**
  * A card's firm offer in a list, as its own page writes it. Its end date belongs beside it wherever this is used. It goes
  * the moment the offer ends, without waiting for the page to refresh: nobody could take it any more.
  */
 export function OfferPrice({ offer }: { offer: LiveOffer | null }) {
-  // Key by offer, so a new one starts afresh.
-  return offer && <Live key={offer.goodUntil} offer={offer} />
+  return offer && <Until key={offer.goodUntil} price={offer.price} until={offer.goodUntil} />
 }
 
-function Live({ offer }: { offer: LiveOffer }) {
-  const [ended, setEnded] = useState(() => left(offer) <= 0)
+/** What a card is posted at, until the posting ends, or what it was sold for and when the seller was paid. */
+export function SalePrice({ sale }: { sale: Sale | null }) {
+  if (sale?.forSaleUntil) return <Until key={sale.forSaleUntil} price={sale.price} until={sale.forSaleUntil} />
+  if (!sale?.paidOn) return null
+  return (
+    <>
+      <strong className="tile-price">{money(sale.price)}</strong>
+      <div className="small">Paid on {shortDate(sale.paidOn)}</div>
+    </>
+  )
+}
+
+function Until({ price, until }: { price: number; until: string }) {
+  const [ended, setEnded] = useState(() => left(until) <= 0)
   useEffect(() => {
-    const wait = left(offer)
+    const wait = left(until)
     if (ended || wait > LONGEST_WAIT) return
     // Not checked against the clock again: a timer can fire a moment early, and nothing would try twice.
     const timer = setTimeout(() => setEnded(true), Math.max(wait, 0))
     return () => clearTimeout(timer)
-  }, [ended, offer])
-  return ended ? null : <strong className="tile-price">{money(offer.price)}</strong>
+  }, [ended, until])
+  return ended ? null : <strong className="tile-price">{money(price)}</strong>
 }
