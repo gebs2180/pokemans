@@ -142,6 +142,8 @@ final class ListingStateMachine {
                 }
                 case RETURNED -> {
                     returned = true;
+                    // "I haven't been paid" is answered by the return, which the seller can then disagree with.
+                    dispute = null;
                     held = e.getDeclinedReason() == ListingEvent.DeclinedReason.NOT_GENUINE;
                 }
                 case DISPUTED -> dispute = e;

@@ -530,6 +530,29 @@ class OffersFlowTest {
         api.get("/api/admin/deals/attention", api.admin()).andExpect(status().isOk());
     }
 
+    /** Saying "I haven't been paid" while the card travels doesn't use up the seller's say on the return that follows. */
+    @Test
+    void aSellerWhoRaisedPaymentCanStillDisagreeWithTheReturn() throws Exception {
+        String listingId = postedCard("Contested Vaporeon", 300);
+        JwtRequestPostProcessor buyer = buyer("Contesting Buyer");
+        String buyerOrg = lastBuyerOrg;
+        address(buyerOrg, buyer, "Contesting Buyer");
+        api.postJson(accept(buyerOrg, listingId), "", buyer).andExpect(status().isOk());
+        shipped(listingId);
+        String dispute = "/api/orgs/" + orgId + "/listings/" + listingId + "/dispute";
+        api.postJson(dispute, "{\"note\":\"no money yet\"}", seller).andExpect(status().isOk());
+        api.postJson("/api/orgs/" + buyerOrg + "/deals/" + listingId + "/returned", "{\"reason\":\"DOES_NOT_MATCH_PHOTOS\",\"note\":\"a crease\"}", buyer)
+                .andExpect(status().isCreated()).andExpect(jsonPath("$[0].progress.disputedAt").isEmpty());
+
+        api.postJson(dispute, "{\"note\":\"that crease is in the back photo\"}", seller).andExpect(status().isOk());
+
+        String attention = api.get("/api/admin/deals/attention", api.admin()).andReturn().getResponse().getContentAsString();
+        String mine = "$[?(@.listingId == '" + listingId + "')]";
+        assertThat(JsonPath.<List<String>>read(attention, mine + ".kind")).containsExactly("RETURN_DISPUTED");
+        assertThat(JsonPath.<List<String>>read(attention, mine + ".note")).containsExactly("that crease is in the back photo");
+        api.postJson(dispute, "{\"note\":\"again\"}", seller).andExpect(status().isConflict());
+    }
+
     @Test
     void aReturnedCardGetsANewOfferOnceItsBack() throws Exception {
         String card = pricedCard("Returned Lapras", 300);
