@@ -242,7 +242,7 @@ export function MarketPage() {
   const api = useApi()
   const { data, error, refreshError, reload } = useLoad(() => api<MarketItem[]>('GET', apiPath`/api/orgs/${orgId}/market`), [api, orgId], { keepFresh: true })
   // Wrapped, so "no address on file" (an empty response) is told apart from "still loading".
-  const { data: shipTo, error: addressError, refreshError: addressRefreshError, reload: reloadAddress, put: putAddress } = useLoad(
+  const { data: shipTo, error: addressError, refreshError: addressRefreshError, reload: reloadAddress, put: putAddress, recheck: recheckAddress } = useLoad(
     () => api<ShipAddress | null>('GET', apiPath`/api/orgs/${orgId}/ship-address`).then((address) => ({ address })),
     [api, orgId],
   )
@@ -449,7 +449,7 @@ export function MarketPage() {
             </section>
           )
         })}
-      {shipTo && <AddressBox orgId={orgId} title="Where cards ship to" address={shipTo.address} onSaved={(address) => putAddress({ address })} />}
+      {shipTo && <AddressBox orgId={orgId} title="Where cards ship to" address={shipTo.address} onSaved={(address) => putAddress({ address })} onRecheck={recheckAddress} />}
     </>
   )
 }

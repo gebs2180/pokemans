@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { apiPath, PAYMENT_METHOD, useApi, type PaymentMethod, type ShipAddress } from '../api'
-import { Field, RefreshError } from '../ui'
+import { Field, LoadError, RefreshError } from '../ui'
 import { useFormError } from '../useFormError'
 import { useLoad } from '../useLoad'
 import { message } from '../format'
@@ -19,7 +19,8 @@ const HANDLE_HINT: Record<PaymentMethod, string> = {
  * @param payment a seller's form: also asks how they get paid, which the buyer sees once they accept
  * @param initial what's on file, so changing one line doesn't mean typing all of it again
  * @param onSaved gets the address now on file, so nothing shows or refills the old one while a reload runs
- * @param onCancel leaves what's on file as it is; none when there's nothing to go back to
+ * @param onCancel back to what's on file; none when there's nothing to go back to. {@code recheck} is true after a failed
+ *   save: it may have gone through with only the answer lost, so load the address again rather than show the old one
  */
 export function AddressForm({
   orgId,
@@ -30,7 +31,7 @@ export function AddressForm({
 }: {
   orgId: string
   onSaved: (saved: ShipAddress) => void
-  onCancel?: () => void
+  onCancel?: (recheck: boolean) => void
   payment?: boolean
   initial?: ShipAddress | null
 }) {
@@ -145,7 +146,7 @@ export function AddressForm({
           {payment ? 'Save' : 'Save address'}
         </button>
         {onCancel && (
-          <button type="button" className="secondary" onClick={onCancel} disabled={busy}>
+          <button type="button" className="secondary" onClick={() => onCancel(error !== null)} disabled={busy}>
             Cancel
           </button>
         )}
@@ -158,16 +159,16 @@ export function AddressForm({
 /** The org's current address, with a form to set or change it. */
 export function AddressPanel({ orgId, title }: { orgId: string; title: string }) {
   const api = useApi()
-  const { data: current, error, refreshError, reload, put } = useLoad(
+  const { data: current, error, refreshError, reload, put, recheck } = useLoad(
     () => api<ShipAddress | null>('GET', apiPath`/api/orgs/${orgId}/ship-address`).then((address) => ({ address })),
     [api, orgId],
   )
-  if (error) return <p className="error" role="alert">{error}</p>
+  if (error) return <LoadError what="We couldn't load your address" message={error} onRetry={reload} />
   if (!current) return null
   return (
     <>
       <RefreshError message={refreshError} onRetry={reload} />
-      <AddressBox orgId={orgId} title={title} address={current.address} onSaved={(address) => put({ address })} />
+      <AddressBox orgId={orgId} title={title} address={current.address} onSaved={(address) => put({ address })} onRecheck={recheck} />
     </>
   )
 }
@@ -178,11 +179,14 @@ export function AddressBox({
   title,
   address: data,
   onSaved,
+  onRecheck,
 }: {
   orgId: string
   title: string
   address: ShipAddress | null
   onSaved: (saved: ShipAddress) => void
+  /** Loads the address again: a save that failed may have gone through. */
+  onRecheck: () => void
 }) {
   const [editing, setEditing] = useState(false)
   return (
@@ -205,7 +209,14 @@ export function AddressBox({
         <AddressForm
           orgId={orgId}
           initial={data}
-          onCancel={data ? () => setEditing(false) : undefined}
+          onCancel={
+            data
+              ? (recheck) => {
+                  setEditing(false)
+                  if (recheck) onRecheck()
+                }
+              : undefined
+          }
           onSaved={(saved) => {
             setEditing(false)
             onSaved(saved)
