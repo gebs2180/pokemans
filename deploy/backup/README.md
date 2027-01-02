@@ -15,6 +15,7 @@ the server can write backups but never read them, and anything that decrypts run
 | `restore-test.sh` | your machine | Decrypts the newest dump (`AGE_IDENTITY`), restores it into a throwaway Postgres in the container, compares row counts with `.counts`, fails if a table has fewer rows or `org`, `app_user`, `card_item`, `photo` restored empty, and decrypts the five newest photos. |
 | `decrypt-dump.sh` | your machine | Disaster recovery: decrypts the newest (or a named) dump to a mounted folder, for `scp` to the server. |
 | `restore-photos.sh` | your machine | Disaster recovery: decrypts every encrypted photo missing from the photo bucket and uploads it, never overwriting. |
+| `roundtrip-test.sh` | CI, or any checkout with Docker | Not in the image. Builds it, applies every migration to a throwaway Postgres, and runs the scripts above against local folders in place of R2: a backup, its check, the restore test, the documented `pg_restore`, a lost photo, and the two failures that must be caught. |
 
 Pings, each `/start` then success or `/fail`: `BACKUP_HEALTHCHECK_URL` (daily), `BACKUP_CHECK_HEALTHCHECK_URL` (daily) and,
 from your local `restore-test.env`, `RESTORE_TEST_HEALTHCHECK_URL` (monthly). The commands for the scripts that run on your

@@ -249,7 +249,7 @@ ssh deploy@beta.rawmark.app 'bash -s' < deploy/prod-check.sh
 **Restore after a disaster** (lost server or a bad migration):
 
 1. New server: steps 2 and 5 up to `docker login`, then run only `docker compose -f compose.prod.yml up -d postgres`. Until the first deploy there are no `deployed` images, so the commands in steps 2 and 3 use the latest main's (`IMAGE_TAG=main`).
-2. Decrypt the newest dump **on your machine** (the key never goes to the server), copy it up, restore it (`--clean` drops what's there), and delete it. In PowerShell, with `restore-test.env` from step 7 and the key copied from Bitwarden. Decrypt to a file, not through a pipe: PowerShell 5.1 pipes corrupt binary data.
+2. Decrypt the newest dump **on your machine** (the key never goes to the server), copy it up, restore it into an empty database, and delete it. In PowerShell, with `restore-test.env` from step 7 and the key copied from Bitwarden. Decrypt to a file, not through a pipe: PowerShell 5.1 pipes corrupt binary data.
    ```powershell
    $env:AGE_IDENTITY = Get-Clipboard; Set-Clipboard -Value ' '
    mkdir $HOME\rawmark\restore -Force
@@ -258,12 +258,20 @@ ssh deploy@beta.rawmark.app 'bash -s' < deploy/prod-check.sh
    scp $HOME\rawmark\restore\restore.dump deploy@<server-ip>:/tmp/restore.dump
    Remove-Item $HOME\rawmark\restore\restore.dump
    ```
-   Then on the server:
+   Then on the server, from `~/pokemans/deploy`. The current database is renamed, not dropped, and the dump goes
+   into an empty one (`pg_restore --clean` over the old one fails once a newer migration has added a table that
+   references an older one). On a new server the renamed database is just the empty one `up` made.
    ```bash
+   docker compose -f compose.prod.yml stop backend backup    # nothing may be connected (no-op on a new server)
+   docker compose -f compose.prod.yml exec postgres psql -U pokemans -d postgres \
+     -c "alter database pokemans rename to pokemans_before_restore"
+   docker compose -f compose.prod.yml exec postgres createdb -U pokemans pokemans
    IMAGE_TAG=main docker compose -f compose.prod.yml run --rm -v /tmp/restore.dump:/tmp/restore.dump:ro backup \
-     pg_restore --clean --if-exists --no-owner -d pokemans /tmp/restore.dump
+     pg_restore --no-owner --exit-on-error -d pokemans /tmp/restore.dump
    shred -u /tmp/restore.dump
    ```
+   The renamed database holds whatever was written after the backup. Keep it until the site is checked and you've
+   taken what you need from it, then remove it with `dropdb` (also needed before this can be run a second time).
 3. Lost photos: decrypt them back into the photo bucket, also on your machine. Copy `restore-test.env` to `restore-photos.env` and add the photo bucket with the app token, which can write to it (the backup read tokens can't):
    ```
    PHOTO_BUCKET=pokemans-photos
@@ -280,7 +288,9 @@ ssh deploy@beta.rawmark.app 'bash -s' < deploy/prod-check.sh
    Remove-Item Env:AGE_IDENTITY
    ```
    It only uploads photos missing from the bucket and never overwrites one. Delete `restore-photos.env` afterwards (it holds the app's write key).
-4. `bash ~/pokemans/deploy/deploy.sh`, then the smoke test.
+4. `bash ~/pokemans/deploy/deploy.sh`, then the smoke test. **After a bad migration**, don't deploy the latest main,
+   which would apply it again: deploy the commit from before it, `bash ~/pokemans/deploy/deploy.sh <sha> --force`
+   (the restored database doesn't have the migration, so the usual reason not to roll back doesn't apply).
 
 At most a day of data is lost (the last nightly backup), plus whatever Hetzner's weekly snapshot doesn't cover if you use it.
 

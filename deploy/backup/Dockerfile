@@ -10,7 +10,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends curl ca-certificates unzip age \
     && arch=$(dpkg --print-architecture) \
     && case "$arch" in amd64) sum=$RCLONE_SHA256_AMD64 ;; arm64) sum=$RCLONE_SHA256_ARM64 ;; *) echo "no rclone checksum for $arch" >&2; exit 1 ;; esac \
-    && curl -fsSLo /tmp/rclone.zip "https://downloads.rclone.org/${RCLONE_VERSION}/rclone-${RCLONE_VERSION}-linux-${arch}.zip" \
+    && curl -fsSL --retry 5 --retry-all-errors -o /tmp/rclone.zip "https://downloads.rclone.org/${RCLONE_VERSION}/rclone-${RCLONE_VERSION}-linux-${arch}.zip" \
     && echo "${sum}  /tmp/rclone.zip" | sha256sum -c - \
     && unzip -q -j /tmp/rclone.zip "*/rclone" -d /usr/local/bin \
     && chmod 755 /usr/local/bin/rclone \
