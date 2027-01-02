@@ -180,7 +180,11 @@ export type CardStatus = {
   deadline: string | null
   /** While the card waits on us (identifying, assessing, pricing), since when; else null. */
   waitingSince?: string | null
+  offer: LiveOffer | null
 }
+
+/** An offer the seller can take now, as the card's own page shows it. Null everywhere once it's posted, sold, withdrawn or over. */
+export type LiveOffer = { price: number; goodUntil: string }
 
 /** A deadline as a date nobody can misread: "Nov 5". */
 export function shortDate(iso: string) {
@@ -203,6 +207,7 @@ export type NeedsYouItem = {
   sides: Side[]
   /** A short-lived link to its front photo. Null while none has passed, and for cards we're only checking. */
   frontUrl: string | null
+  offer: LiveOffer | null
 }
 
 /** Deals the admin should look at. */

@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import { apiPath, shortDate, SIDE_LABEL, useApi, type Membership, type NeedsYouItem } from '../api'
 import { CardHero, CardLight } from '../CardHero'
 import { isHolo } from '../cardPick'
+import { OfferPrice } from '../OfferPrice'
 import { safeHref } from '../safeHref'
 import { Chip, LoadError, RefreshError, type Tone } from '../ui'
 import { useLoad } from '../useLoad'
@@ -83,6 +84,8 @@ export function NeedsYou({ orgs }: { orgs: Membership[] }) {
                 <Link to={`/orgs/${item.orgId}/cards/${item.cardId}`}>{item.label}</Link>
                 <Chip tone={tone}>{chip}</Chip>
               </div>
+              {/* The chip above says until when. */}
+              <OfferPrice offer={item.offer} />
               <span className="muted">{detail}</span>
             </li>
           )

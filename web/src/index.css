@@ -2040,6 +2040,18 @@ h1[tabindex='-1']:focus {
   letter-spacing: var(--tracking-display);
 }
 
+.tile-price {
+  font-size: var(--text-lg);
+  font-weight: 680;
+  letter-spacing: -0.04em;
+  line-height: var(--leading-tight);
+  font-variant-numeric: tabular-nums;
+}
+
+.need-lead .tile-price {
+  font-size: 3rem;
+}
+
 .shelf {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2097,7 +2109,7 @@ h1[tabindex='-1']:focus {
 @media (min-width: 60rem) {
   .tile.need-lead {
     grid-template-columns: 1fr 1fr;
-    grid-template-rows: 1fr auto auto 1fr;
+    grid-template-rows: 1fr auto auto auto 1fr;
     justify-items: start;
     column-gap: 4rem;
     text-align: left;
@@ -2119,8 +2131,12 @@ h1[tabindex='-1']:focus {
     font-size: 3rem;
   }
 
-  .need-lead > .muted {
+  .need-lead > .tile-price {
     grid-area: 3 / 2;
+  }
+
+  .need-lead > .muted {
+    grid-area: 4 / 2;
   }
 }
 

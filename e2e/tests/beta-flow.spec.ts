@@ -145,6 +145,12 @@ async function sellACard(browser: Browser, testInfo: TestInfo, admin: Page, card
   await expectNoSideScroll(collector)
   const sell = collector.getByRole('button', { name: /^sell for \$/i })
   const price = dollars(await sell.innerText())
+  // Home shows the same price, with its end date, while the offer can be taken.
+  await collector.goto('/')
+  const offered = collector.getByRole('region', { name: 'Needs you' }).getByRole('listitem').filter({ hasText: label })
+  await expect(offered).toContainText(/Good until/)
+  expect(dollars(await offered.innerText())).toBe(price)
+  await collector.goto(cardUrl)
   await sell.click()
   await collector.getByRole('button', { name: /^confirm: post for \$/i }).click()
   await expect(collector.getByRole('button', { name: /withdraw/i })).toBeVisible()
