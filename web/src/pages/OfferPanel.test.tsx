@@ -849,6 +849,35 @@ describe('MarketPage', () => {
     expect(viewer).toHaveTextContent('Back (2 of 3)')
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Back photo/ })).toHaveFocus()
+  })
+
+  it('works by keyboard alone, and never leaves the viewer for the page behind it', async () => {
+    const user = userEvent.setup()
+    const photos = (['FRONT', 'BACK'] as const).map((side) => ({ side, url: `https://photos.example/${side}.jpg`, fullUrl: `https://photos.example/${side}-full.jpg` }))
+    stubMarket([{ ...item, photos }], () => respond(500, {}))
+    renderMarket()
+
+    ;(await screen.findByRole('button', { name: /Front photo/ })).focus()
+    await user.keyboard('{Enter}')
+    const viewer = screen.getByRole('dialog', { name: 'Photos' })
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'Next →' })).toHaveFocus()
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'Actual size' })).toHaveFocus()
+    await user.tab({ shift: true })
+    expect(screen.getByRole('button', { name: 'Next →' })).toHaveFocus()
+
+    // The last photo switches "Next" off under the focus: the keys still work.
+    await user.keyboard('{Enter}')
+    expect(viewer).toHaveTextContent('Back (2 of 2)')
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus()
+    ;(document.activeElement as HTMLElement).blur()
+    await user.keyboard('{ArrowLeft}')
+    expect(viewer).toHaveTextContent('Front (1 of 2)')
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Front photo/ })).toHaveFocus()
   })
 
   it('shows the likely grade and that a close-up is included', async () => {

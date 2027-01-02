@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, NavLink, useParams } from 'react-router'
 import {
   ApiError,
@@ -60,17 +60,24 @@ export function Photos({ photos }: { photos: PhotoLink[] }) {
     return thumb && full ? [{ side: p.side, thumb, full }] : []
   })
   const [open, setOpen] = useState<number | null>(null)
+  // From the click, not the focus: Safari doesn't focus a button that's tapped.
+  const [opener, setOpener] = useState<HTMLElement | null>(null)
   return (
     <>
       <div className="photos">
         {shown.map((p, i) => (
-          <button key={`${p.side}:${i}`} type="button" className={`photo ${i === 0 ? 'photo-lead' : 'compact'} photo-button`} onClick={() => setOpen(i)}>
+          <button key={`${p.side}:${i}`} type="button" className={`photo ${i === 0 ? 'photo-lead' : 'compact'} photo-button`}
+            onClick={(e) => {
+              setOpener(e.currentTarget)
+              setOpen(i)
+            }}
+          >
             <img src={p.thumb} alt={`${SIDE_LABEL[p.side]} photo`} className="thumb" />
             <span className="muted small">{SIDE_LABEL[p.side]}</span>
           </button>
         ))}
       </div>
-      {open != null && <PhotoViewer photos={shown} start={open} onClose={() => setOpen(null)} />}
+      {open != null && <PhotoViewer photos={shown} start={open} opener={opener} onClose={() => setOpen(null)} />}
     </>
   )
 }
@@ -79,14 +86,29 @@ export function Photos({ photos }: { photos: PhotoLink[] }) {
  * Full screen, one photo at a time: swipe or use the arrows to move, tap the photo for its actual size and drag (or pinch)
  * to look closer. Nothing is cropped or scaled up.
  */
-function PhotoViewer({ photos, start, onClose }: { photos: { side: PhotoLink['side']; full: string }[]; start: number; onClose: () => void }) {
+function PhotoViewer({ photos, start, opener, onClose }: { photos: { side: PhotoLink['side']; full: string }[]; start: number; opener: HTMLElement | null; onClose: () => void }) {
   const [index, setIndex] = useState(start)
   const [actualSize, setActualSize] = useState(false)
   const track = useRef<HTMLDivElement>(null)
   const close = useRef<HTMLButtonElement>(null)
+  const viewer = useRef<HTMLDivElement>(null)
 
+  // Focus comes in with the viewer, and goes back to the photo that opened it unless something else has taken it, such as
+  // the news of a purchase.
   useEffect(() => {
     close.current?.focus()
+    return () => {
+      if (document.activeElement === document.body) opener?.focus({ preventScroll: true })
+    }
+  }, [opener])
+
+  // At either end the button just pressed switches off: its focus moves on, so the keys and a screen reader keep their place.
+  useEffect(() => {
+    const at = document.activeElement
+    if (at === document.body || (at instanceof HTMLButtonElement && at.disabled && viewer.current?.contains(at))) close.current?.focus()
+  }, [index])
+
+  useEffect(() => {
     track.current?.scrollTo?.({ left: start * track.current.clientWidth })
   }, [start])
 
@@ -97,14 +119,34 @@ function PhotoViewer({ photos, start, onClose }: { photos: { side: PhotoLink['si
     track.current?.scrollTo?.({ left: next * track.current.clientWidth, behavior: 'smooth' })
   }
 
+  /** Tab goes round the viewer's buttons: the page behind can't be seen. */
+  function keepInside(e: KeyboardEvent) {
+    const buttons = [...(viewer.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])]
+    const at = buttons.indexOf(document.activeElement as HTMLButtonElement)
+    if (e.shiftKey ? at > 0 : at >= 0 && at < buttons.length - 1) return
+    e.preventDefault()
+    buttons.at(e.shiftKey ? -1 : 0)?.focus()
+  }
+
   function onKey(e: KeyboardEvent) {
     if (e.key === 'Escape') onClose()
     else if (e.key === 'ArrowRight') go(index + 1)
     else if (e.key === 'ArrowLeft') go(index - 1)
+    else if (e.key === 'Tab') keepInside(e)
   }
+  // Heard on the document: a tap on the photo can leave focus nowhere, and the keys must go on working.
+  const latestKey = useRef(onKey)
+  useEffect(() => {
+    latestKey.current = onKey
+  })
+  useEffect(() => {
+    const listen = (e: KeyboardEvent) => latestKey.current(e)
+    document.addEventListener('keydown', listen)
+    return () => document.removeEventListener('keydown', listen)
+  }, [])
 
   return (
-    <div className="viewer" role="dialog" aria-modal="true" aria-label="Photos" onKeyDown={onKey}>
+    <div ref={viewer} className="viewer" role="dialog" aria-modal="true" aria-label="Photos">
       <div className="viewer-bar">
         <span>
           {SIDE_LABEL[photos[index].side]} ({index + 1} of {photos.length})
@@ -118,6 +160,8 @@ function PhotoViewer({ photos, start, onClose }: { photos: { side: PhotoLink['si
       </div>
       <div
         ref={track}
+        // Out of the Tab order, which browsers put scrolling boxes in: the buttons and arrow keys move it.
+        tabIndex={-1}
         className={actualSize ? 'viewer-track locked' : 'viewer-track'}
         onScroll={(e) => {
           const t = e.currentTarget
@@ -125,7 +169,7 @@ function PhotoViewer({ photos, start, onClose }: { photos: { side: PhotoLink['si
         }}
       >
         {photos.map((p, i) => (
-          <figure key={`${p.side}:${i}`} className={actualSize && i === index ? 'viewer-slide actual' : 'viewer-slide'}>
+          <figure key={`${p.side}:${i}`} tabIndex={-1} className={actualSize && i === index ? 'viewer-slide actual' : 'viewer-slide'}>
             <img src={p.full} alt={`${SIDE_LABEL[p.side]} photo, full size`} onClick={() => i === index && setActualSize((a) => !a)} />
           </figure>
         ))}
