@@ -279,12 +279,18 @@ img {
 }
 
 /* Signed out: what Rawmark is, and the way in. */
+/* Nothing else on the page, so it fills the screen: what this is, and the button within a thumb's reach. */
 .welcome {
-  padding: var(--space-6) 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: calc(100dvh - 9rem);
+  padding: var(--space-5) 0;
 }
 
 .welcome .lead {
-  font-size: var(--text-xl);
+  max-width: 12ch;
+  font-size: clamp(3rem, 14vw, 5.5rem);
   font-family: var(--font-display);
   font-weight: var(--font-weight-display);
   line-height: var(--leading-tight);
@@ -2126,6 +2132,146 @@ h1[tabindex='-1']:focus {
   .shelf {
     grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
     gap: var(--space-6) var(--space-5);
+  }
+}
+
+/* ---------- Taking a photo ---------- */
+
+/* The photo to take now: one dark stage for it in either theme, like a camera, with the card's shape to fill. Its colours
+   are the dark theme's, set here since this stays dark on a light page. */
+.side.capture-now {
+  --color-surface: #1c1d20;
+  --color-surface-raised: #1c1d20;
+  --color-surface-sunken: #37383d;
+  --color-text: #f5f4f2;
+  --color-muted: #c9c7cc;
+  --color-border: #55565c;
+  --color-border-strong: #ffffff;
+  --color-accent: #ffffff;
+  --color-accent-hover: #e6e5e3;
+  --color-accent-contrast: #131314;
+  --color-accent-soft: #37383d;
+  --color-accent-text: #f5f4f2;
+  --color-line: #45464b;
+  --color-success-soft: #14301f;
+  --color-success-text: #8fe3aa;
+  --color-warning: #ffc26b;
+  --color-warning-soft: #35250f;
+  --color-warning-text: #f5c77f;
+  --color-danger-soft: #3a1a17;
+  --color-danger-text: #ffaaa2;
+  --color-focus: #ffffff;
+  background: radial-gradient(circle at 55% 25%, #4a4c52, #1c1d20 70%);
+  color: var(--color-text);
+}
+
+.capture-now .shot {
+  margin-top: var(--space-3);
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  text-align: center;
+}
+
+.capture-now .current-photo,
+.capture-now .shot-empty {
+  /* By the screen's height too, so the button under it stays on a small phone's first screen. */
+  width: min(46vw, 11.5rem, 18vh);
+}
+
+.capture-now .current-photo .thumb {
+  width: 100%;
+}
+
+.capture-now .shot-empty {
+  border: 3px solid rgb(255 255 255 / 0.85);
+  background: rgb(0 0 0 / 0.18);
+  font-size: var(--text-sm);
+}
+
+.capture-now .thumb.rejected {
+  border: 0;
+  outline: 4px solid var(--color-warning);
+  outline-offset: 5px;
+  opacity: 1;
+}
+
+/* The retake button and the other way to add a photo, one above the other and easy to reach. */
+.capture-now .actions > .capture {
+  flex-basis: 100%;
+  min-height: 3.25rem;
+}
+
+/* Two chosen at once: they take the frame's place, side by side. */
+.capture-now:has(.photo-pair) .shot {
+  display: none;
+}
+
+.photo-pair .row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.photo-pair .pair-shot {
+  margin: 0;
+}
+
+.photo-pair canvas {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius-sm);
+}
+
+/* A small phone: the reason and the Retake button matter more than a big picture of a photo that failed. */
+@media (max-height: 700px) {
+  .capture-now .current-photo:has(.rejected) {
+    width: 13vh;
+  }
+
+  .capture-now .shot:has(.rejected) .shot-body {
+    display: none;
+  }
+}
+
+/* ---------- The market ---------- */
+
+.listing h3 {
+  font-size: var(--text-xl);
+}
+
+.listing .listing-top .offer-price {
+  font-size: 2.75rem;
+}
+
+/* Beside its details on a wide screen. The photos are as taken: buyers judge the card's condition from them. */
+@media (min-width: 48rem) {
+  .shell:has(.listing) {
+    max-width: 56rem;
+  }
+
+  .listing {
+    display: grid;
+    grid-template-columns: 17rem minmax(0, 1fr);
+    grid-auto-rows: min-content;
+    column-gap: var(--space-6);
+  }
+
+  .listing > * {
+    grid-column: 2;
+  }
+
+  .listing > .photos {
+    grid-column: 1;
+    grid-row: 1 / span 12;
+    align-content: start;
+  }
+
+  .listing .listing-top {
+    grid-template-columns: 1fr;
+  }
+
+  .listing .listing-top .offer-price {
+    text-align: left;
   }
 }
 

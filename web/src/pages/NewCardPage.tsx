@@ -64,13 +64,12 @@ export function NewCardPage() {
       </p>
       <h1>New card</h1>
       <p className="alert alert-info">Take the front first, then the back. We'll work out which card it is from them.</p>
-      <p className="small">
-        <strong>For a good first shot:</strong> take the card out of its sleeve, lay it flat on a plain, untextured background that contrasts with
-        its border (no patterned mats or wood grain), and don't use the flash.
-      </p>
-      <section className="side" aria-label="Front photo">
+      <section className="side capture-now" aria-label="Front photo">
         <div className="panel-head">
           <h2>Front</h2>
+        </div>
+        <div className="shot">
+          <div className="shot-empty" aria-hidden="true" />
         </div>
         <p className="muted small">The side with the artwork and name. Or choose both photos at once, the front then the back.</p>
         {error && (
@@ -100,6 +99,11 @@ export function NewCardPage() {
           </div>
         )}
       </section>
+      {/* Under the button, not above it: on a small phone it would push the button off the screen. */}
+      <p className="small">
+        <strong>For a good first shot:</strong> take the card out of its sleeve, lay it flat on a plain, untextured background that contrasts with
+        its border (no patterned mats or wood grain), and don't use the flash.
+      </p>
     </>
   )
 }

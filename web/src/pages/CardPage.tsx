@@ -229,7 +229,7 @@ export function CardPage() {
         const required = side !== 'DETAIL'
         const retake = latest && latest !== current ? latest : null
         return (
-          <section key={side} className="side" aria-label={`${SIDE_LABEL[side]} photo`}>
+          <section key={side} className={starting && side === card.missingSides[0] ? 'side capture-now' : 'side'} aria-label={`${SIDE_LABEL[side]} photo`}>
             <div className="panel-head">
               <h2>{SIDE_LABEL[side]}</h2>
               {current ? (

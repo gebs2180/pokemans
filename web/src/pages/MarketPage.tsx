@@ -458,7 +458,7 @@ export function MarketPage() {
           const closeUp = item.photos.some((p) => p.side === 'DETAIL')
           const quote = postage?.listingId === item.listingId ? postage : null
           return (
-            <section key={item.listingId} className="panel">
+            <section key={item.listingId} className="panel listing">
               <div className="listing-top">
                 <div>
                   <CardTitle card={item.card} />
